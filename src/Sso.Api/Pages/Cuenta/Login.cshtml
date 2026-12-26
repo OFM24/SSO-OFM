@@ -1,0 +1,11 @@
+@page
+@model LoginModel
+@{ ViewData["Title"] = "Iniciar sesión"; }
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl" />
+    <label>Usuario o email <input name="Identificador" value="@Model.Identificador" autocomplete="username" required autofocus /></label>
+    <label>Contraseña <input name="Password" type="password" autocomplete="current-password" required /></label>
+    <button>Entrar</button>
+</form>
+<p><a asp-page="Registro">Crear cuenta</a> · <a asp-page="CambiarPassword">Cambiar contraseña</a></p>
