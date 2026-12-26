@@ -1,0 +1,12 @@
+@page
+@{ ViewData["Title"] = "SSO"; }
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <p>Sesión iniciada como <strong>@User.Identity.Name</strong>.</p>
+    <p><a asp-page="/Cuenta/CambiarPassword">Cambiar contraseña</a> · <a asp-page="/Cuenta/ApiSecret">API secret</a></p>
+    <form method="post" asp-page="/Cuenta/Logout"><button>Cerrar sesión</button></form>
+}
+else
+{
+    <p><a asp-page="/Cuenta/Login">Iniciar sesión</a> · <a asp-page="/Cuenta/Registro">Crear cuenta</a></p>
+}
