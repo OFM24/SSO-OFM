@@ -19,6 +19,7 @@ var opciones = builder.Configuration.GetSection("Sso").Get<SsoOptions>() ?? new 
 
 servicios.AddSsoMySql(builder.Configuration);
 servicios.AddScoped<CuentaService>();
+servicios.AddHostedService<LimpiezaTokens>();
 servicios.AddRazorPages();
 
 var proteccion = servicios.AddDataProtection().SetApplicationName("SSO-OFM");
@@ -43,16 +44,21 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
 servicios.AddAuthorizationBuilder().AddPolicy(AdminEndpoints.Politica, p => p.RequireRole(Rol.Admin));
 
 servicios.AddOpenIddict()
-    .AddCore(o => o.UseEntityFrameworkCore().UseDbContext<SsoDbContext>())
+    // MySQL no admite el SQL de las operaciones masivas (DELETE con LIMIT en una subconsulta).
+    .AddCore(o => o.UseEntityFrameworkCore().UseDbContext<SsoDbContext>().DisableBulkOperations())
     .AddServer(o =>
     {
-        o.SetAuthorizationEndpointUris("connect/authorize")
+        o.SetAuthorizationEndpointUris("connect/authorize", AuthorizeChallenge.Ruta.TrimStart('/'))
             .SetTokenEndpointUris("connect/token")
             .SetUserInfoEndpointUris("connect/userinfo")
-            .SetEndSessionEndpointUris("connect/logout");
+            .SetEndSessionEndpointUris("connect/logout")
+            .SetIntrospectionEndpointUris("connect/introspect")
+            .SetRevocationEndpointUris("connect/revoke");
         o.AllowAuthorizationCodeFlow().RequireProofKeyForCodeExchange().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         o.Configure(c => c.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain)); // Solo S256.
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
+        o.AddAuthorizeChallenge();
+        IntrospeccionSesion.Registrar(o);
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetRefreshTokenLifetime(TimeSpan.FromDays(14));
         // Los access tokens van firmados pero sin cifrar, para que cualquier API pueda validarlos con el JWKS.
         o.DisableAccessTokenEncryption();
@@ -67,12 +73,12 @@ servicios.AddOpenIddict()
             .EnableUserInfoEndpointPassthrough().EnableEndSessionEndpointPassthrough();
     });
 
-// Limita por IP los envíos de formularios (login, registro, cambio de contraseña).
+// Limita por IP las peticiones que llevan contraseñas: formularios de cuenta y authorize-challenge.
 servicios.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
-        HttpMethods.IsPost(http.Request.Method) && http.Request.Path.StartsWithSegments("/Cuenta")
+        HttpMethods.IsPost(http.Request.Method) && (http.Request.Path.StartsWithSegments("/Cuenta") || AuthorizeChallenge.EsChallenge(http.Request))
             ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = http.RequestServices.GetRequiredService<IOptions<SsoOptions>>().Value.PeticionesPorMinuto,

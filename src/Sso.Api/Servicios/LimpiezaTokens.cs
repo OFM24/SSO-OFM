@@ -1,0 +1,39 @@
+using OpenIddict.Abstractions;
+
+namespace Sso.Api.Servicios;
+
+/// <summary>Borra cada hora los tokens y autorizaciones caducados o revocados.</summary>
+public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens> log) : BackgroundService
+{
+    /// <summary>Se conservan 14 días, lo que dura un refresh token, para detectar su reutilización.</summary>
+    public static readonly TimeSpan Retencion = TimeSpan.FromDays(14);
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var reloj = new PeriodicTimer(TimeSpan.FromHours(1));
+        try
+        {
+            do
+            {
+                try
+                {
+                    await using var ambito = ambitos.CreateAsyncScope();
+                    var borrados = await LimpiarAsync(ambito.ServiceProvider, ct);
+                    if (borrados > 0) log.LogInformation("Limpieza: {Borrados} tokens y autorizaciones borrados.", borrados);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.LogError(ex, "Falló la limpieza de tokens; se reintentará en una hora.");
+                }
+            } while (await reloj.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public static async Task<long> LimpiarAsync(IServiceProvider servicios, CancellationToken ct = default)
+    {
+        var limite = DateTimeOffset.UtcNow - Retencion;
+        return await servicios.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(limite, ct)
+            + await servicios.GetRequiredService<IOpenIddictAuthorizationManager>().PruneAsync(limite, ct);
+    }
+}

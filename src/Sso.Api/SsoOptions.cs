@@ -34,6 +34,13 @@ public class ClienteOptions
 
     /// <summary>Con secreto el cliente es confidencial y puede usar client credentials.</summary>
     public string? ClientSecret { get; set; }
+    /// <summary>Aplicación propia: puede enviar usuario y contraseña a /connect/authorize-challenge.</summary>
+    public bool PrimeraParte { get; set; }
+    /// <summary>API que valida tokens en /connect/introspect. Requiere ClientSecret.</summary>
+    public bool Introspeccion { get; set; }
+
+    /// <summary>APIs a las que van dirigidos los tokens de este cliente (claim "aud"): el ClientId de cada una.</summary>
+    public List<string> Audiencias { get; set; } = [];
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
 }

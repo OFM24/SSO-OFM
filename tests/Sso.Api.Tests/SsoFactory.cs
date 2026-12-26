@@ -25,7 +25,11 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["SSO_ADMIN_USER"] = "admin", ["SSO_ADMIN_EMAIL"] = "admin@example.com", ["SSO_ADMIN_PASSWORD"] = AdminPassword,
             ["Sso:PeticionesPorMinuto"] = "1000",
             ["Sso:Clientes:0:ClientId"] = "web", ["Sso:Clientes:0:RedirectUris:0"] = RedirectUri,
-            ["Sso:Clientes:1:ClientId"] = "servicio", ["Sso:Clientes:1:ClientSecret"] = "secreto-de-prueba"
+            ["Sso:Clientes:1:ClientId"] = "servicio", ["Sso:Clientes:1:ClientSecret"] = "secreto-de-prueba",
+            ["Sso:Clientes:2:ClientId"] = "app", ["Sso:Clientes:2:PrimeraParte"] = "true", ["Sso:Clientes:2:Audiencias:0"] = "api",
+            ["Sso:Clientes:3:ClientId"] = "api", ["Sso:Clientes:3:ClientSecret"] = "secreto-api", ["Sso:Clientes:3:Introspeccion"] = "true",
+            ["Sso:Clientes:4:ClientId"] = "otra-api", ["Sso:Clientes:4:ClientSecret"] = "secreto-otra", ["Sso:Clientes:4:Introspeccion"] = "true",
+            ["Sso:Clientes:5:ClientId"] = "app-servidor", ["Sso:Clientes:5:ClientSecret"] = "secreto-app", ["Sso:Clientes:5:PrimeraParte"] = "true"
         }) builder.UseSetting(clave, valor);
     }
 
