@@ -1,0 +1,26 @@
+@page
+@model ActivarMfaModel
+@{ ViewData["Title"] = "Activar verificación en dos pasos"; }
+@if (Model.Codigos is not null)
+{
+    <p role="status">Verificación en dos pasos activada.</p>
+    <partial name="_CodigosRecuperacion" model="Model.Codigos" />
+    <p><a href="@Model.Destino">Continuar</a></p>
+    return;
+}
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<ol>
+    <li>Escanea este código con Google Authenticator, Microsoft Authenticator o similar.
+        <div>@Html.Raw(Model.Qr)</div>
+        Si no puedes escanearlo, escribe esta clave: <code id="clave">@Model.Clave</code></li>
+    <li>Escribe el código de 6 dígitos que aparece en la aplicación.</li>
+</ol>
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl" />
+    @if (Model.PedirPassword)
+    {
+        <label>Contraseña actual <input name="Password" type="password" autocomplete="current-password" required /></label>
+    }
+    <label>Código <input name="Codigo" inputmode="numeric" autocomplete="one-time-code" required /></label>
+    <button>Activar</button>
+</form>

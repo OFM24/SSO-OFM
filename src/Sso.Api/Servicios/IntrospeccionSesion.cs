@@ -7,7 +7,7 @@ namespace Sso.Api.Servicios;
 
 /// <summary>
 /// Se suma a las comprobaciones de OpenIddict (firma, caducidad y estado en la BD): un token de usuario deja de
-/// estar activo si la cuenta se bloquea o cambia de contraseña.
+/// estar activo si la cuenta se bloquea, cambia de contraseña o cierra la sesión.
 /// </summary>
 public sealed class IntrospeccionSesion(CuentaService cuentas) : IOpenIddictServerHandler<ValidateIntrospectionRequestContext>
 {
@@ -20,7 +20,7 @@ public sealed class IntrospeccionSesion(CuentaService cuentas) : IOpenIddictServ
         var token = contexto.GenericTokenPrincipal!;
         var huella = token.GetClaim(Sesion.ClaimHuella);
         if (huella is null) return; // Client credentials: no hay usuario detrás.
-        if (await cuentas.ValidarHuellaAsync(token.GetClaim(Claims.Subject), huella, contexto.CancellationToken) is null)
+        if (await cuentas.ValidarHuellaAsync(token.GetClaim(Claims.Subject), huella, token.GetClaim(Sesion.ClaimSesion), ct: contexto.CancellationToken) is null)
             contexto.Reject(Errors.InvalidToken, "The user session is no longer valid."); // OpenIddict responde active: false.
     }
 }
