@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using Artifact.Sso.MySql.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -10,6 +11,12 @@ public static class Sesion
 {
     public const string Esquema = CookieAuthenticationDefaults.AuthenticationScheme;
     public const string ClaimSello = "sso_sello";
+
+    /// <summary>Huella del sello: puede viajar en el access token, que no va cifrado, sin exponer el sello.</summary>
+    public const string ClaimHuella = "sso_sesion";
+
+    public static string Huella(Guid sello) =>
+        Convert.ToHexStringLower(SHA256.HashData(sello.ToByteArray()))[..32];
 
     public static ClaimsPrincipal CrearPrincipal(Usuario usuario) => new(new ClaimsIdentity(
     [

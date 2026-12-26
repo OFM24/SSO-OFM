@@ -101,11 +101,15 @@ public partial class CuentaService(IUsuarioRepository usuarios, PasswordService 
     }
 
     /// <summary>Usuario de una sesión emitida antes, o null si la sesión ya no es válida.</summary>
-    public async Task<Usuario?> ValidarSesionAsync(string? guid, string? sello, CancellationToken ct = default)
+    public Task<Usuario?> ValidarSesionAsync(string? guid, string? sello, CancellationToken ct = default) =>
+        ValidarHuellaAsync(guid, Guid.TryParse(sello, out var valor) ? Sesion.Huella(valor) : null, ct);
+
+    /// <summary>Igual que <see cref="ValidarSesionAsync"/>, a partir de la huella que lleva el access token.</summary>
+    public async Task<Usuario?> ValidarHuellaAsync(string? guid, string? huella, CancellationToken ct = default)
     {
-        if (!Guid.TryParse(guid, out var id) || !Guid.TryParse(sello, out var selloSesion)) return null;
+        if (!Guid.TryParse(guid, out var id) || huella is null) return null;
         var usuario = await usuarios.ObtenerAsync(id, ct);
-        if (usuario is null || usuario.SecurityStamp != selloSesion) return null;
+        if (usuario is null || Sesion.Huella(usuario.SecurityStamp) != huella) return null;
         // El bloqueo temporal frena intentos de login; no debe permitir que un tercero cierre sesiones ajenas.
         return usuario.ComprobarAcceso(DateTime.UtcNow) is ResultadoAcceso.Permitido or ResultadoAcceso.BloqueoTemporal ? usuario : null;
     }
