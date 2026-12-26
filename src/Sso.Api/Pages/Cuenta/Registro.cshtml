@@ -1,0 +1,16 @@
+@page
+@model RegistroModel
+@{ ViewData["Title"] = "Crear cuenta"; }
+@if (Model.Creado)
+{
+    <p role="status">Cuenta creada. Podrás entrar cuando un administrador la verifique.</p>
+    return;
+}
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<form method="post">
+    <label>Nombre de usuario <input name="NombreUsuario" value="@Model.NombreUsuario" autocomplete="username" required /></label>
+    <label>Email <input name="Email" type="email" value="@Model.Email" autocomplete="email" required /></label>
+    <label>Empresa <input name="Empresa" value="@Model.Empresa" autocomplete="organization" required /></label>
+    <label>Contraseña <input name="Password" type="password" autocomplete="new-password" required /></label>
+    <button>Crear cuenta</button>
+</form>
