@@ -16,10 +16,15 @@ public static class Inicializador
         var servicios = ambito.ServiceProvider;
         var opciones = servicios.GetRequiredService<IOptions<SsoOptions>>().Value;
 
-        if (opciones.AplicarMigraciones) servicios.GetRequiredService<DataBaseInitializer>().Aplicar();
-        await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
-        foreach (var cliente in opciones.Clientes)
-            await GuardarClienteAsync(servicios.GetRequiredService<IOpenIddictApplicationManager>(), cliente);
+        var bd = servicios.GetRequiredService<DataBaseInitializer>();
+        // Si arrancan varias instancias a la vez, lo hace una y las demás esperan.
+        await bd.EnExclusivaAsync(async () =>
+        {
+            if (opciones.AplicarMigraciones) bd.Aplicar();
+            await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
+            foreach (var cliente in opciones.Clientes)
+                await GuardarClienteAsync(servicios.GetRequiredService<IOpenIddictApplicationManager>(), cliente);
+        });
     }
 
     private static async Task CrearAdministradorAsync(IServiceProvider servicios, IConfiguration cfg, ILogger log)

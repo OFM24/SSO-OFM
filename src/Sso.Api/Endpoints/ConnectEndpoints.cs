@@ -23,7 +23,7 @@ public static class ConnectEndpoints
         app.MapMethods("/connect/userinfo", ["GET", "POST"], (Delegate)UserInfoAsync).DisableAntiforgery();
         app.MapMethods("/connect/logout", ["GET", "POST"], async (HttpContext http) =>
         {
-            await http.SignOutAsync(Sesion.Esquema);
+            await http.CerrarAsync();
             return Results.SignOut(new AuthenticationProperties { RedirectUri = "/" }, [Servidor]);
         }).DisableAntiforgery();
     }
@@ -32,11 +32,10 @@ public static class ConnectEndpoints
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
-        var usuario = sesion.Succeeded ? await cuentas.ObtenerUsuarioAsync(sesion.Principal, http.RequestAborted) : null;
-        var caducada = peticion.MaxAge is { } maximo && sesion.Properties?.IssuedUtc is { } emitida
-            && DateTimeOffset.UtcNow - emitida > TimeSpan.FromSeconds(maximo);
+        var valida = sesion.Succeeded ? await cuentas.ObtenerSesionAsync(sesion.Principal, http.RequestAborted) : null;
+        var caducada = peticion.MaxAge is { } maximo && valida is not null && DateTime.UtcNow - valida.Sesion.FechaCreado > TimeSpan.FromSeconds(maximo);
 
-        if (usuario is null || caducada || peticion.HasPromptValue(PromptValues.Login))
+        if (valida is null || caducada || peticion.HasPromptValue(PromptValues.Login))
         {
             if (peticion.HasPromptValue(PromptValues.None)) return Rechazar(Errors.LoginRequired, "Se requiere iniciar sesión.");
             // Se quita 'prompt' para no volver a pedir el login al regresar.
@@ -47,7 +46,7 @@ public static class ConnectEndpoints
                 RedirectUri = http.Request.PathBase + http.Request.Path + QueryString.Create(parametros)
             }, [Sesion.Esquema]);
         }
-        return Results.SignIn(CrearPrincipal(usuario, peticion.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
+        return Results.SignIn(CrearPrincipal(valida, peticion.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
     }
 
     /// <summary>Cambia usuario y contraseña por un código de un solo uso, que se canjea en /connect/token con PKCE.</summary>
@@ -63,12 +62,15 @@ public static class ConnectEndpoints
         if (string.IsNullOrEmpty(peticion.Username) || string.IsNullOrEmpty(peticion.Password))
             return Rechazar(Errors.InvalidRequest, "The username and password parameters are required.");
 
-        var (estado, usuario) = await cuentas.LoginAsync(peticion.Username, peticion.Password, http.Connection.RemoteIpAddress?.ToString(), http.RequestAborted);
+        var (estado, usuario, sesion) = await cuentas.LoginAsync(peticion.Username, peticion.Password,
+            ContextoAcceso.Aplicacion(http, peticion.ClientId!), AuthorizeChallenge.CodigoMfa(http), http.RequestAborted);
         // OAuth exige ASCII en error_description. El estado de la cuenta solo llega aquí si la contraseña era correcta.
         return estado switch
         {
-            ResultadoAcceso.Permitido => Results.SignIn(CrearPrincipal(usuario!, peticion.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor),
+            ResultadoAcceso.Permitido => Results.SignIn(CrearPrincipal(new SesionValida(usuario!, sesion!), peticion.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor),
             ResultadoAcceso.PasswordNoVigente => Rechazar(AuthorizeChallenge.RedirectToWeb, "The password must be changed on the web."),
+            ResultadoAcceso.MfaRequerido => Rechazar(AuthorizeChallenge.FaltaAutorizacion, "Repeat the request with the otp parameter."),
+            ResultadoAcceso.MfaPorActivar => Rechazar(AuthorizeChallenge.RedirectToWeb, "A second factor must be set up on the web."),
             ResultadoAcceso.Bloqueado or ResultadoAcceso.ObjetoDeshabilitado => Rechazar(Errors.AccessDenied, "The account is blocked."),
             ResultadoAcceso.NoVerificado => Rechazar(Errors.AccessDenied, "The account is not verified."),
             _ => Rechazar(Errors.AccessDenied, "Invalid credentials or temporarily locked account.")
@@ -88,10 +90,11 @@ public static class ConnectEndpoints
 
         // Authorization code o refresh token: se relee el usuario para aplicar bloqueos y cambios recientes.
         var previo = (await http.AuthenticateAsync(Servidor)).Principal;
-        var usuario = await cuentas.ValidarSesionAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), http.RequestAborted);
-        return usuario is null
+        var valida = await cuentas.ValidarSesionAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), previo?.GetClaim(Sesion.ClaimSesion),
+            previo?.HasScope(Scopes.OfflineAccess) == true ? CuentaService.VigenciaTokens : null, http.RequestAborted);
+        return valida is null
             ? Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.")
-            : Results.SignIn(CrearPrincipal(usuario, previo!.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
+            : Results.SignIn(CrearPrincipal(valida, previo!.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
     }
 
     private static async Task<IResult> UserInfoAsync(HttpContext http)
@@ -105,8 +108,9 @@ public static class ConnectEndpoints
         return Results.Json(datos);
     }
 
-    private static ClaimsPrincipal CrearPrincipal(Usuario usuario, IEnumerable<string> scopes, IEnumerable<string> audiencias)
+    private static ClaimsPrincipal CrearPrincipal(SesionValida valida, IEnumerable<string> scopes, IEnumerable<string> audiencias)
     {
+        var usuario = valida.Usuario;
         var identidad = NuevaIdentidad();
         identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())
             .SetClaim(Claims.Name, usuario.NombreUsuario)
@@ -114,6 +118,7 @@ public static class ConnectEndpoints
             .SetClaim(Claims.Role, usuario.Rol.Nombre)
             .SetClaim("empresa", usuario.Objeto.Empresa)
             .SetClaim(Sesion.ClaimSello, usuario.SecurityStamp.ToString())
+            .SetClaim(Sesion.ClaimSesion, valida.Sesion.Guid.ToString())
             .SetClaim(Sesion.ClaimHuella, Sesion.Huella(usuario.SecurityStamp));
         identidad.SetScopes(scopes).SetResources(audiencias);
         identidad.SetDestinations(claim => claim.Type switch
@@ -121,6 +126,7 @@ public static class ConnectEndpoints
             Claims.Name or "empresa" when identidad.HasScope(Scopes.Profile) => [Destinations.AccessToken, Destinations.IdentityToken],
             Claims.Email when identidad.HasScope(Scopes.Email) => [Destinations.AccessToken, Destinations.IdentityToken],
             Claims.Role when identidad.HasScope(Scopes.Roles) => [Destinations.AccessToken, Destinations.IdentityToken],
+            Sesion.ClaimSesion => [Destinations.AccessToken, Destinations.IdentityToken],
             Sesion.ClaimHuella => [Destinations.AccessToken],
             // Sin destino, el claim solo viaja cifrado en el código y el refresh token (caso del sello).
             _ => []

@@ -1,0 +1,5 @@
+@model IReadOnlyList<string>
+<p>Guarda estos códigos de recuperación en un lugar seguro: no se volverán a mostrar. Cada uno permite entrar una vez si pierdes el móvil.</p>
+<ul class="codigos">
+    @foreach (var codigo in Model) { <li><code>@codigo</code></li> }
+</ul>

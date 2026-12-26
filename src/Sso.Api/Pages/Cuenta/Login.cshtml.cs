@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication;
+using Artifact.Sso.MySql.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sso.Api.Servicios;
@@ -14,14 +14,20 @@ public class LoginModel(CuentaService cuentas) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var (estado, usuario) = await cuentas.LoginAsync(Identificador ?? "", Password ?? "", HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-        if (usuario is null)
+        var (estado, usuario, sesion) = await cuentas.LoginAsync(Identificador ?? "", Password ?? "", ContextoAcceso.Web(HttpContext), ct: ct);
+        switch (estado)
         {
-            Error = CuentaService.Mensaje(estado);
-            return Page();
+            case ResultadoAcceso.Permitido:
+                await HttpContext.IniciarAsync(usuario!, sesion!);
+                // Solo rutas locales, para no actuar como redirector abierto.
+                return Url.IsLocalUrl(ReturnUrl) ? LocalRedirect(ReturnUrl) : RedirectToPage("/Index");
+            case ResultadoAcceso.MfaRequerido:
+            case ResultadoAcceso.MfaPorActivar:
+                await HttpContext.IniciarPendienteAsync(usuario!);
+                return RedirectToPage(estado == ResultadoAcceso.MfaRequerido ? "Mfa" : "ActivarMfa", new { ReturnUrl });
+            default:
+                Error = CuentaService.MensajeDe(estado);
+                return Page();
         }
-        await HttpContext.SignInAsync(Sesion.Esquema, Sesion.CrearPrincipal(usuario));
-        // Solo rutas locales, para no actuar como redirector abierto.
-        return Url.IsLocalUrl(ReturnUrl) ? LocalRedirect(ReturnUrl) : RedirectToPage("/Index");
     }
 }

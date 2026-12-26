@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Artifact.Sso.MySql.Entities;
 using Artifact.Sso.MySql.Repositories;
+using Sso.Api.Servicios;
 
 namespace Sso.Api.Endpoints;
 
@@ -17,29 +19,43 @@ public static class AdminEndpoints
                 ? await siguiente(contexto)
                 : Results.BadRequest("Falta la cabecera X-Requested-With."));
 
-        grupo.MapPost("/verificar", (Guid guid, IUsuarioRepository repo, CancellationToken ct) => CambiarAsync(guid, repo, u =>
+        Mapear(grupo, "verificar", (u, _) =>
         {
             u.Verificado = true;
             u.Objeto.Validated = true;
-        }, ct));
-        grupo.MapPost("/bloquear", (Guid guid, IUsuarioRepository repo, CancellationToken ct) => CambiarAsync(guid, repo, u =>
+            return Task.CompletedTask;
+        });
+        Mapear(grupo, "bloquear", (u, s) =>
         {
             u.Blocked = true;
             u.InvalidarSesiones();
-        }, ct));
-        grupo.MapPost("/desbloquear", (Guid guid, IUsuarioRepository repo, CancellationToken ct) => CambiarAsync(guid, repo, u =>
+            return s.GetRequiredService<ISeguridadRepository>().CerrarSesionesAsync(u.Guid);
+        });
+        Mapear(grupo, "desbloquear", (u, _) =>
         {
             u.Blocked = false;
             u.BloqueadoHasta = null;
             u.IntentosFallidos = 0;
-        }, ct));
+            return Task.CompletedTask;
+        });
+        // Para quien pierde el móvil y los códigos de recuperación.
+        Mapear(grupo, "restablecer-mfa", async (u, s) =>
+        {
+            u.InvalidarSesiones();
+            await s.GetRequiredService<MfaService>().DesactivarAsync(u);
+            await s.GetRequiredService<ISeguridadRepository>().CerrarSesionesAsync(u.Guid);
+            await s.GetRequiredService<AlertasService>().CrearAsync(TipoAlerta.MfaModificado, u, null, "Un administrador ha restablecido el segundo factor de la cuenta.");
+        });
     }
 
-    private static async Task<IResult> CambiarAsync(Guid guid, IUsuarioRepository repo, Action<Usuario> cambio, CancellationToken ct)
-    {
-        if (await repo.ObtenerAsync(guid, ct) is not { } usuario) return Results.NotFound();
-        cambio(usuario);
-        await repo.GuardarAsync(ct);
-        return Results.NoContent();
-    }
+    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<Usuario, IServiceProvider, Task> cambio) =>
+        grupo.MapPost("/" + accion, async (Guid guid, HttpContext http, IUsuarioRepository repo, ILoggerFactory logs) =>
+        {
+            if (await repo.ObtenerAsync(guid, http.RequestAborted) is not { } usuario) return Results.NotFound();
+            await cambio(usuario, http.RequestServices);
+            await repo.GuardarAsync(http.RequestAborted);
+            logs.CreateLogger("Sso.Admin").LogWarning("Administración: {Accion} sobre {UsuarioGuid} por {AdminGuid}",
+                accion, guid, http.User.FindFirstValue(ClaimTypes.NameIdentifier));
+            return Results.NoContent();
+        });
 }

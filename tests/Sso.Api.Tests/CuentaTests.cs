@@ -46,6 +46,7 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.True(usuario.BloqueadoHasta > DateTime.UtcNow);
         await using var db = sso.CrearContexto();
         Assert.Equal(6, await db.AuditoriaLogins.CountAsync(a => a.UsuarioGuid == usuario.Guid));
+        Assert.Equal(1, await db.Alertas.CountAsync(a => a.UsuarioGuid == usuario.Guid && a.Tipo == Artifact.Sso.MySql.Entities.TipoAlerta.CuentaBloqueadaPorFallos));
     }
 
     [Fact]
@@ -88,7 +89,10 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var nombre = await sso.RegistrarAsync(verificado: false);
         var ruta = $"/admin/usuarios/{(await sso.LeerAsync(nombre)).Guid}/";
         var admin = sso.Navegador();
+        admin.DefaultRequestHeaders.Add("X-Test-Ip", "127.0.0.1");
         await admin.LoginAsync("admin", SsoFactory.AdminPassword);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await admin.PostAsync(ruta + "verificar", null)).StatusCode); // Aún sin segundo factor.
+        Assert.Equal(10, (await SsoFactory.ActivarMfaAsync(admin)).Codigos.Length);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(ruta + "verificar", null)).StatusCode);
         admin.DefaultRequestHeaders.Add("X-Requested-With", "test");
@@ -116,6 +120,19 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var respuesta = await sso.Navegador().EnviarAsync("/Cuenta/Registro",
             new() { ["NombreUsuario"] = nombre, ["Email"] = email, ["Empresa"] = "Acme", ["Password"] = password });
         Assert.Contains(mensaje, await respuesta.TextoAsync());
+    }
+
+    [Fact]
+    public async Task Passwords_filtradas_se_rechazan_sin_enviar_el_hash_completo()
+    {
+        async Task<string> RegistrarAsync(string nombre) => await (await sso.Navegador().EnviarAsync("/Cuenta/Registro",
+            new() { ["NombreUsuario"] = nombre, ["Email"] = nombre + "@example.com", ["Empresa"] = "Acme", ["Password"] = FiltracionesFalsas.Filtrada })).TextoAsync();
+        Assert.Contains("filtraciones conocidas", await RegistrarAsync("filtrada1"));
+        Assert.All(sso.Filtraciones.Rutas, r => Assert.Matches("^/range/[0-9A-F]{5}$", r));
+
+        sso.Filtraciones.Caido = true; // Si el servicio no responde, no se bloquea el registro.
+        try { Assert.Contains("Cuenta creada", await RegistrarAsync("filtrada2")); }
+        finally { sso.Filtraciones.Caido = false; }
     }
 
     [Fact]

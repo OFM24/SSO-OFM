@@ -18,9 +18,13 @@ public static class AuthorizeChallenge
 
     /// <summary>Permiso que distingue a los clientes propios.</summary>
     public const string Permiso = "sso:primera_parte";
+    /// <summary>Error del borrador para pedir otro paso; aquí, el segundo factor.</summary>
+    public const string FaltaAutorizacion = "insufficient_authorization";
+    private const string ParametroMfa = "otp";
     public const string RedirectToWeb = "redirect_to_web";
 
     public static bool EsChallenge(HttpRequest? peticion) => peticion?.Path.StartsWithSegments(Ruta) == true;
+    public static string? CodigoMfa(HttpContext http) => http.Items[ParametroMfa] as string;
     private static bool EsChallenge(BaseContext contexto) => EsChallenge(contexto.Transaction.GetHttpRequest());
 
     public static OpenIddictServerBuilder AddAuthorizeChallenge(this OpenIddictServerBuilder servidor)
@@ -60,6 +64,9 @@ public static class AuthorizeChallenge
             contexto.Reject(Errors.InvalidRequest, "This endpoint only accepts POST requests.");
             return ValueTask.CompletedTask;
         }
+        // Se aparta de la petición porque OpenIddict la escribe en el log y no sabe que este parámetro es secreto.
+        contexto.Transaction.GetHttpRequest()!.HttpContext.Items[ParametroMfa] = (string?)peticion.GetParameter(ParametroMfa);
+        peticion.RemoveParameter(ParametroMfa);
         peticion.ResponseType = ResponseTypes.Code;
         peticion.RedirectUri = null;
         peticion.ResponseMode = null;
