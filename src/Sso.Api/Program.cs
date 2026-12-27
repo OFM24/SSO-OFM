@@ -111,6 +111,7 @@ servicios.AddOpenIddict()
     .AddCore(o => o.UseEntityFrameworkCore().UseDbContext<SsoDbContext>().DisableBulkOperations())
     .AddServer(o =>
     {
+        if (opciones.Issuer is not null) o.SetIssuer(opciones.Issuer);
         o.SetAuthorizationEndpointUris("connect/authorize", AuthorizeChallenge.Ruta.TrimStart('/'))
             .SetTokenEndpointUris("connect/token")
             .SetUserInfoEndpointUris("connect/userinfo")
