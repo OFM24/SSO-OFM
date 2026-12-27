@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Caching.Memory;
 using StackExchange.Redis;
 
-namespace Sso.Api.Proteccion;
+namespace Sso.Api.Adaptadores;
 
 /// <summary>Contadores por ventana de tiempo fija, para limitar peticiones y detectar ataques.</summary>
 public interface IContadores

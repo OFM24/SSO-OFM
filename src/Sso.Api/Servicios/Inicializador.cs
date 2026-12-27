@@ -1,8 +1,7 @@
-using Sso.Domain;
 using Artifact.Sso.MySql.Migrations;
-using Sso.Domain.Puertos;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
+using Sso.Application;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Sso.Api.Servicios;
@@ -29,15 +28,15 @@ public static class Inicializador
 
     private static async Task CrearAdministradorAsync(IServiceProvider servicios, IConfiguration cfg, ILogger log)
     {
-        if (await servicios.GetRequiredService<IUsuarioRepository>().HayAdministradorAsync()) return;
+        var registro = servicios.GetRequiredService<RegistrarUsuario>();
+        if (await registro.HayAdministradorAsync()) return;
         if (cfg["SSO_ADMIN_USER"] is not { Length: > 0 } usuario || cfg["SSO_ADMIN_EMAIL"] is not { Length: > 0 } email
             || cfg["SSO_ADMIN_PASSWORD"] is not { Length: > 0 } password)
         {
             log.LogWarning("No hay administradores. Define SSO_ADMIN_USER, SSO_ADMIN_EMAIL y SSO_ADMIN_PASSWORD para crear el primero.");
             return;
         }
-        var error = await servicios.GetRequiredService<CuentaService>()
-            .RegistrarAsync(usuario, email, password, cfg["SSO_ADMIN_EMPRESA"] ?? "SSO", Rol.AdminId, verificado: true);
+        var error = await registro.PrimerAdministradorAsync(usuario, email, password, cfg["SSO_ADMIN_EMPRESA"] ?? "SSO");
         if (error is not null) throw new InvalidOperationException($"No se pudo crear el primer administrador: {error}");
         log.LogInformation("Primer administrador creado.");
     }

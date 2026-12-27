@@ -1,11 +1,12 @@
 using System.Security.Claims;
-using Sso.Domain;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using Sso.Api.Servicios;
+using Sso.Application;
+using Sso.Domain;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Sso.Api.Endpoints;
@@ -28,11 +29,11 @@ public static class ConnectEndpoints
         }).DisableAntiforgery();
     }
 
-    private static async Task<IResult> AutorizarAsync(HttpContext http, CuentaService cuentas, IOptions<SsoOptions> opciones)
+    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IOptions<SsoOptions> opciones)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
-        var valida = sesion.Succeeded ? await cuentas.ObtenerSesionAsync(sesion.Principal, http.RequestAborted) : null;
+        var valida = sesion.Succeeded ? await sesiones.ObtenerSesionAsync(sesion.Principal, http.RequestAborted) : null;
         var caducada = peticion.MaxAge is { } maximo && valida is not null && DateTime.UtcNow - valida.Sesion.FechaCreado > TimeSpan.FromSeconds(maximo);
 
         if (valida is null || caducada || peticion.HasPromptValue(PromptValues.Login))
@@ -50,7 +51,7 @@ public static class ConnectEndpoints
     }
 
     /// <summary>Cambia usuario y contraseña por un código de un solo uso, que se canjea en /connect/token con PKCE.</summary>
-    private static async Task<IResult> AutorizarConPasswordAsync(HttpContext http, CuentaService cuentas, IOpenIddictApplicationManager clientes, IOptions<SsoOptions> opciones)
+    private static async Task<IResult> AutorizarConPasswordAsync(HttpContext http, IniciarSesion login, IOpenIddictApplicationManager clientes, IOptions<SsoOptions> opciones)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var cliente = (await clientes.FindByClientIdAsync(peticion.ClientId!, http.RequestAborted))!;
@@ -62,7 +63,7 @@ public static class ConnectEndpoints
         if (string.IsNullOrEmpty(peticion.Username) || string.IsNullOrEmpty(peticion.Password))
             return Rechazar(Errors.InvalidRequest, "The username and password parameters are required.");
 
-        var (estado, usuario, sesion) = await cuentas.LoginAsync(peticion.Username, peticion.Password,
+        var (estado, usuario, sesion) = await login.ConPasswordAsync(peticion.Username, peticion.Password,
             ContextoHttp.Aplicacion(http, peticion.ClientId!), AuthorizeChallenge.CodigoMfa(http), http.RequestAborted);
         // OAuth exige ASCII en error_description. El estado de la cuenta solo llega aquí si la contraseña era correcta.
         return estado switch
@@ -77,7 +78,7 @@ public static class ConnectEndpoints
         };
     }
 
-    private static async Task<IResult> TokenAsync(HttpContext http, CuentaService cuentas, IOptions<SsoOptions> opciones)
+    private static async Task<IResult> TokenAsync(HttpContext http, Sesiones sesiones, IOptions<SsoOptions> opciones)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         if (peticion.IsClientCredentialsGrantType())
@@ -90,7 +91,7 @@ public static class ConnectEndpoints
 
         // Authorization code o refresh token: se relee el usuario para aplicar bloqueos y cambios recientes.
         var previo = (await http.AuthenticateAsync(Servidor)).Principal;
-        var valida = await cuentas.ValidarSesionAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), previo?.GetClaim(Sesion.ClaimSesion),
+        var valida = await sesiones.ValidarAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), previo?.GetClaim(Sesion.ClaimSesion),
             previo?.HasScope(Scopes.OfflineAccess) == true ? SesionUsuario.VigenciaTokens : null, http.RequestAborted);
         return valida is null
             ? Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.")

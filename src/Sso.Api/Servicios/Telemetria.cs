@@ -1,22 +1,20 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Sso.Api.Adaptadores;
+using Sso.Application;
 
 namespace Sso.Api.Servicios;
 
 /// <summary>Trazas, métricas y logs con OpenTelemetry. Nunca deben incluir contraseñas, códigos ni tokens.</summary>
 public static class Telemetria
 {
-    public const string Nombre = "Sso";
-    public static readonly ActivitySource Trazas = new(Nombre);
+    private const string Nombre = Instrumentacion.Nombre;
     private static readonly Meter Metricas = new(Nombre);
-    public static readonly Counter<long> Logins = Metricas.CreateCounter<long>("sso.logins", description: "Intentos de acceso por resultado");
     public static readonly Counter<long> Limitadas = Metricas.CreateCounter<long>("sso.peticiones_limitadas", description: "Peticiones rechazadas por límite");
-    public static readonly Counter<long> Alertas = Metricas.CreateCounter<long>("sso.alertas", description: "Alertas de seguridad por tipo");
 
     public static void AddTelemetria(this WebApplicationBuilder builder)
     {

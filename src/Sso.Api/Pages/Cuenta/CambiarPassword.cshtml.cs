@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sso.Api.Servicios;
+using Sso.Application;
 
 namespace Sso.Api.Pages.Cuenta;
 
 /// <summary>No exige sesión: es la salida para quien tiene la contraseña caducada.</summary>
-public class CambiarPasswordModel(CuentaService cuentas) : PageModel
+public class CambiarPasswordModel(CambiarPassword caso) : PageModel
 {
     [BindProperty] public string? Identificador { get; set; }
     [BindProperty] public string? Actual { get; set; }
@@ -16,7 +17,7 @@ public class CambiarPasswordModel(CuentaService cuentas) : PageModel
 
     public async Task OnPostAsync(CancellationToken ct)
     {
-        Error = await cuentas.CambiarPasswordAsync(Identificador ?? "", Actual ?? "", Nueva ?? "", Codigo, ContextoHttp.Web(HttpContext), ct);
+        Error = await caso.EjecutarAsync(Identificador ?? "", Actual ?? "", Nueva ?? "", Codigo, ContextoHttp.Web(HttpContext), ct);
         Cambiada = Error is null;
     }
 }

@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sso.Api.Servicios;
+using Sso.Application;
 
 namespace Sso.Api.Pages.Cuenta;
 
-public class MfaModel(CuentaService cuentas) : PageModel
+public class MfaModel(IniciarSesion login) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
     [BindProperty] public string? Codigo { get; set; }
@@ -16,10 +17,10 @@ public class MfaModel(CuentaService cuentas) : PageModel
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if (await HttpContext.ObtenerPendienteAsync() is not { MfaActivo: true } usuario) return RedirectToPage("Login", new { ReturnUrl });
-        var (estado, _, sesion) = await cuentas.LoginMfaAsync(usuario, Codigo ?? "", ContextoHttp.Web(HttpContext), ct);
+        var (estado, _, sesion) = await login.ConSegundoFactorAsync(usuario, Codigo ?? "", ContextoHttp.Web(HttpContext), ct);
         if (sesion is null)
         {
-            Error = CuentaService.MensajeDe(estado);
+            Error = Mensajes.De(estado);
             return Page();
         }
         await HttpContext.IniciarAsync(usuario, sesion);

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Solo abstracciones: ni base de datos, ni web, ni OpenIddict. Un test lo comprueba. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="9.0.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Requiere clonar ArtifacrSQL-OFM junto a este repositorio. -->
+    <ProjectReference Include="..\..\..\ArtifacrSQL-OFM\src\Sso.Domain\Sso.Domain.csproj" />
+  </ItemGroup>
+</Project>
