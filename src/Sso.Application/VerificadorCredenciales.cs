@@ -8,7 +8,7 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 /// <summary>Comprueba contraseña y segundo factor, cuenta los fallos y audita. Lo comparten los demás casos de uso.</summary>
-public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPassword passwords, SegundoFactor mfa, Alertas alertas,
+public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPassword passwords, SegundoFactor mfa, Alertas alertas, Auditoria auditoria,
     TimeProvider reloj, IOptions<OpcionesCuentas> opciones, ILogger<VerificadorCredenciales> log)
 {
     private readonly OpcionesCuentas _opciones = opciones.Value;
@@ -24,7 +24,16 @@ public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPasswor
             await alertas.RegistrarFalloAsync(ct);
             return (usuario is null ? ResultadoAcceso.CredencialesInvalidas : ResultadoAcceso.BloqueoTemporal, usuario);
         }
-        if (passwords.Verificar(usuario.PasswordHash, password)) return (ResultadoAcceso.Permitido, usuario);
+        if (passwords.Verificar(usuario.PasswordHash, password))
+        {
+            if (passwords.NecesitaRenovarse(usuario.PasswordHash))
+            {
+                // Solo ahora se conoce la contraseña: es la ocasión de pasarla al algoritmo actual.
+                usuario.RenovarHash(passwords.Hash(password));
+                await usuarios.GuardarAsync(ct);
+            }
+            return (ResultadoAcceso.Permitido, usuario);
+        }
         await RegistrarFalloAsync(usuario, ip, ct);
         return (ResultadoAcceso.CredencialesInvalidas, usuario);
     }
@@ -59,8 +68,7 @@ public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPasswor
     /// <summary>Guarda los cambios pendientes junto con el registro de auditoría.</summary>
     internal async Task AuditarAsync(ResultadoAcceso estado, Usuario? usuario, ContextoAcceso contexto, CancellationToken ct)
     {
-        usuarios.Auditar(usuario?.Guid, estado, contexto.Ip);
-        await usuarios.GuardarAsync(ct);
+        await auditoria.RegistrarAsync(TipoEvento.Acceso, usuario?.Guid, contexto, contexto.Cliente, estado, ct: ct);
         Activity.Current?.SetTag("sso.resultado", estado.ToString());
         Instrumentacion.Logins.Add(1, new KeyValuePair<string, object?>("resultado", estado.ToString()));
         // No se registra el identificador escrito: a veces es la contraseña, tecleada en el campo equivocado.

@@ -1,0 +1,21 @@
+@page
+@model UsuariosModel
+@{ ViewData["Title"] = "Usuarios"; ViewData["Ancho"] = true; }
+<p><a asp-page="/Index">Inicio</a></p>
+<form method="get"><label>El nombre o el email empieza por <input name="Texto" value="@Model.Texto" /></label><button>Buscar</button></form>
+<table>
+    <thead><tr><th>Usuario</th><th>Email</th><th>Rol</th><th>Estado</th><th>Último acceso</th></tr></thead>
+    <tbody>
+    @foreach (var u in Model.Lista)
+    {
+        <tr>
+            <td><a asp-page="Usuario" asp-route-guid="@u.Guid">@u.NombreUsuario.Valor</a></td>
+            <td>@u.Email.Valor</td>
+            <td>@u.Rol.Nombre</td>
+            <td>@(u.Blocked ? "Bloqueado" : u.Verificado ? "Activo" : "Sin verificar")</td>
+            <td>@(u.LastLogin?.ToString("yyyy-MM-dd HH:mm") ?? "nunca")</td>
+        </tr>
+    }
+    </tbody>
+</table>
+<p>Se muestran 50 como máximo.</p>

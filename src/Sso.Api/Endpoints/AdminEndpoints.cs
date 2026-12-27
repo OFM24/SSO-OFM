@@ -1,9 +1,11 @@
 using System.Security.Claims;
+using Sso.Api.Servicios;
 using Sso.Application;
+using Sso.Domain;
 
 namespace Sso.Api.Endpoints;
 
-/// <summary>Operaciones mínimas de administración; sin ellas nadie podría verificar un registro.</summary>
+/// <summary>Operaciones de administración para scripts. Las páginas de /Admin usan los mismos casos de uso.</summary>
 public static class AdminEndpoints
 {
     public const string Politica = "Admin";
@@ -17,14 +19,14 @@ public static class AdminEndpoints
                 ? await siguiente(contexto)
                 : Results.BadRequest("Falta la cabecera X-Requested-With."));
 
-        Mapear(grupo, "verificar", (casos, guid, admin, ct) => casos.VerificarAsync(guid, admin, ct));
-        Mapear(grupo, "bloquear", (casos, guid, admin, ct) => casos.BloquearAsync(guid, admin, ct));
-        Mapear(grupo, "desbloquear", (casos, guid, admin, ct) => casos.DesbloquearAsync(guid, admin, ct));
-        Mapear(grupo, "revocar-tokens", (casos, guid, admin, ct) => casos.RevocarTokensAsync(guid, admin, ct));
-        Mapear(grupo, "restablecer-mfa", (casos, guid, admin, ct) => casos.RestablecerMfaAsync(guid, admin, ct));
+        Mapear(grupo, "verificar", (casos, guid, admin, desde, ct) => casos.VerificarAsync(guid, admin, desde, ct));
+        Mapear(grupo, "bloquear", (casos, guid, admin, desde, ct) => casos.BloquearAsync(guid, admin, desde, ct));
+        Mapear(grupo, "desbloquear", (casos, guid, admin, desde, ct) => casos.DesbloquearAsync(guid, admin, desde, ct));
+        Mapear(grupo, "revocar-tokens", (casos, guid, admin, desde, ct) => casos.RevocarTokensAsync(guid, admin, desde, ct));
+        Mapear(grupo, "restablecer-mfa", (casos, guid, admin, desde, ct) => casos.RestablecerMfaAsync(guid, admin, desde, ct));
     }
 
-    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<AdministrarUsuarios, Guid, string?, CancellationToken, Task<bool>> caso) =>
+    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<AdministrarUsuarios, Guid, string?, ContextoAcceso, CancellationToken, Task<bool>> caso) =>
         grupo.MapPost("/" + accion, async (Guid guid, HttpContext http, AdministrarUsuarios casos) =>
-            await caso(casos, guid, http.User.FindFirstValue(ClaimTypes.NameIdentifier), http.RequestAborted) ? Results.NoContent() : Results.NotFound());
+            await caso(casos, guid, http.User.FindFirstValue(ClaimTypes.NameIdentifier), ContextoHttp.Web(http), http.RequestAborted) ? Results.NoContent() : Results.NotFound());
 }

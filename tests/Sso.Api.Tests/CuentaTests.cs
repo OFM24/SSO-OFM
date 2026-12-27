@@ -45,7 +45,7 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var usuario = await sso.LeerAsync(nombre);
         Assert.True(usuario.BloqueadoHasta > DateTime.UtcNow);
         await using var db = sso.CrearContexto();
-        Assert.Equal(6, await db.AuditoriaLogins.CountAsync(a => a.UsuarioGuid == usuario.Guid));
+        Assert.Equal(6, await db.Auditoria.CountAsync(a => a.UsuarioGuid == usuario.Guid && a.Tipo == TipoEvento.Acceso));
         Assert.Equal(1, await db.Alertas.CountAsync(a => a.UsuarioGuid == usuario.Guid && a.Tipo == TipoAlerta.CuentaBloqueadaPorFallos));
     }
 
