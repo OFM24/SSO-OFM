@@ -4,7 +4,7 @@ Esqueleto de SSO con ASP.NET Core 9 y OpenID Connect (OpenIddict). El dominio y 
 
 ## Puesta en marcha
 
-Clona los dos repositorios en la misma carpeta: este referencia el proyecto del otro por ruta relativa.
+Clona este repositorio, ArtifacrSQL-OFM y [AppConfig-OFM](https://github.com/OFM24/AppConfig-OFM) en la misma carpeta: este referencia proyectos de los otros dos por ruta relativa.
 
 1. Copia `.env.example` a `.env`, define las contraseñas y ejecuta `docker compose up -d`. También sirve cualquier MySQL 8.
 2. Guarda la configuración sensible fuera del repositorio, en variables de entorno (PowerShell):
@@ -163,10 +163,46 @@ Los logs contienen IP e identificadores de usuario, que son datos personales: aj
 - **Certificados:** usa los mismos PFX en todas. El de cifrado protege también las claves de cookies y MFA guardadas en MySQL: si lo pierdes, los usuarios tendrán que entrar con códigos de recuperación.
 - **Arranque:** varias instancias pueden arrancar a la vez; un bloqueo en MySQL evita que inicialicen la base de datos en paralelo.
 
+## Ajustes en AppConfig
+
+Con `APPCONFIG_URL` y `APPCONFIG_KEY` definidas, el SSO lee de AppConfig todos los demás ajustes. Mandan sobre `appsettings.json`; una variable de entorno manda sobre ellos. Sin `APPCONFIG_URL` funciona como siempre.
+
+- **Si AppConfig no responde al arrancar, el SSO no arranca.** Si se cae después, sigue con los últimos valores.
+- **Los cambios se aplican al reiniciar o desplegar**, salvo los niveles de `Logging`, que cambian al momento.
+
+En el panel de AppConfig, crea el proyecto `sso`, publica estos valores en el entorno `prod` y crea ahí una API key:
+
+| Clave | Tipo | Valor |
+| --- | --- | --- |
+| `ConnectionStrings:SsoConnection` | Secreto | `Server=mysql;Database=sso;User ID=sso;Password=<contraseña>` |
+| `ConnectionStrings:Redis` | Texto | `redis:6379` |
+| `Sso:Issuer` | Texto | `https://sso.example.com/` |
+| `Sso:AplicarMigraciones` | Texto | `true` |
+| `Sso:Proxies` | JSON | `["172.16.0.0/12"]` |
+| `Sso:CertificadoFirma:Pfx`, `Sso:CertificadoCifrado:Pfx` | Secreto | Contenido de `firma.b64` y `cifrado.b64` |
+| `SSO_ADMIN_USER`, `SSO_ADMIN_EMAIL` | Texto | Primer administrador |
+| `SSO_ADMIN_PASSWORD` | Secreto | Mínimo 12 caracteres. Quítalo después del primer acceso |
+
+Y los que quieras cambiar de la sección `Sso`: `Sso:Clientes` (JSON), `Sso:Smtp:Host`, `Sso:Smtp:Password` (Secreto)...
+
+Los certificados se generan una vez. Guarda una copia: sin el de cifrado no se pueden leer los secretos TOTP.
+
+```bash
+for c in firma:digitalSignature cifrado:keyEncipherment; do n=${c%%:*}
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1825 -subj "/CN=sso-$n" -addext "keyUsage=critical,${c#*:}" -keyout $n.key -out $n.crt
+  openssl pkcs12 -export -inkey $n.key -in $n.crt -passout pass: -out $n.pfx
+  openssl base64 -A -in $n.pfx -out $n.b64
+done
+```
+
+## Desplegar con ZeroDeployer
+
+El `Dockerfile` descarga ArtifacrSQL-OFM y AppConfig-OFM en el commit que tiene escrito. **Si cambias uno de ellos, súbelo a GitHub y actualiza ese commit.** La configuración de ejemplo y el orden de los pasos están en [ZeroDeployer-OFM](https://github.com/OFM24/ZeroDeployer-OFM).
+
 ## Producción
 
 - Define `Sso:Issuer` con la URL pública (`https://sso.tuempresa.com/`). Sin ella, el emisor de los tokens es la URL de cada petición, y una API que valide por una dirección interna los rechazaría.
-- Son obligatorios dos certificados PFX: `Sso:CertificadoFirma:Path` y `Sso:CertificadoCifrado:Path` (con `Password` si la tienen).
+- Son obligatorios dos certificados PFX: `Sso:CertificadoFirma` y `Sso:CertificadoCifrado`, con `Pfx` (el fichero en base64) o `Path`, y `Password` si la tienen.
 - `Sso:AplicarMigraciones` está desactivado: aplica los scripts en el despliegue o actívalo.
 - Añade a `Sso:IpsConfianza` los servidores propios que llamen a `introspect` o hagan el login de muchos usuarios: si no, comparten el límite de una sola IP.
 - No uses el nivel de log `Trace` para `OpenIddict`: escribe los tokens completos.

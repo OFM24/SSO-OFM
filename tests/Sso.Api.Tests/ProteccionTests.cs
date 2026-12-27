@@ -128,7 +128,7 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
             }
             var (firma, cifrado) = (Certificado("firma", X509KeyUsageFlags.DigitalSignature), Certificado("cifrado", X509KeyUsageFlags.KeyEncipherment));
             WebApplicationFactory<Program> Produccion() => sso.WithWebHostBuilder(b => b.UseEnvironment("Production")
-                .UseSetting("Sso:CertificadoFirma:Path", firma).UseSetting("Sso:CertificadoCifrado:Path", cifrado)
+                .UseSetting("Sso:CertificadoFirma:Path", firma).UseSetting("Sso:CertificadoCifrado:Pfx", Convert.ToBase64String(File.ReadAllBytes(cifrado)))
                 .UseSetting("ConnectionStrings:Redis", $"127.0.0.1:{puerto}").UseSetting("Sso:PeticionesPorMinuto", "6")
                 .UseSetting("Sso:Issuer", "https://sso.example.com/"));
 

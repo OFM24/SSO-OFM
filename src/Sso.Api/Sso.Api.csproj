@@ -13,8 +13,9 @@
     <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Requiere clonar ArtifacrSQL-OFM junto a este repositorio. -->
+    <!-- Requiere clonar ArtifacrSQL-OFM y AppConfig-OFM junto a este repositorio. El Dockerfile los descarga. -->
     <ProjectReference Include="..\Sso.Application\Sso.Application.csproj" />
     <ProjectReference Include="..\..\..\ArtifacrSQL-OFM\src\Artifact.Sso.MySql\Artifact.Sso.MySql.csproj" />
+    <ProjectReference Include="..\..\..\AppConfig-OFM\src\AppConfig.Sdk\AppConfig.Sdk.csproj" />
   </ItemGroup>
 </Project>

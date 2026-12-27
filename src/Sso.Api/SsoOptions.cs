@@ -45,7 +45,11 @@ public class SmtpOptions
 
 public class CertificadoOptions
 {
-    public required string Path { get; set; }
+    /// <summary>Fichero PFX.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>El PFX en base64, para guardarlo como secreto en AppConfig. Tiene preferencia sobre <see cref="Path"/>.</summary>
+    public string? Pfx { get; set; }
     public string? Password { get; set; }
 }
 
