@@ -3,21 +3,24 @@
 @using Sso.Api.Servicios
 @model SesionesModel
 @{ ViewData["Title"] = "Sesiones abiertas"; }
-<ul class="sesiones">
+<ul class="lista">
     @foreach (var s in Model.Sesiones)
     {
+        var actual = s.Guid == Model.Actual;
         <li>
-            <strong>@(s.Tipo == TipoSesion.Aplicacion ? $"Aplicación {s.Cliente}" : ContextoAcceso.DescribirDispositivo(s.UserAgent))</strong>
-            @if (s.Guid == Model.Actual) { <span>(esta sesión)</span> }
-            <br />IP @(s.Ip ?? "desconocida"). Abierta el @s.FechaCreado.ToString("yyyy-MM-dd HH:mm") UTC. Último uso: @s.UltimoUso.ToString("yyyy-MM-dd HH:mm") UTC.
+            <div>
+                <strong>@(s.Tipo == TipoSesion.Aplicacion ? $"Aplicación {s.Cliente}" : ContextoAcceso.DescribirDispositivo(s.UserAgent))</strong>
+                @if (actual) { <span class="estado">Esta sesión</span> }
+                <small>IP @(s.Ip ?? "desconocida"). Abierta el @s.FechaCreado.ToString("yyyy-MM-dd HH:mm") UTC. Último uso: @s.UltimoUso.ToString("yyyy-MM-dd HH:mm") UTC.</small>
+            </div>
             <form method="post" asp-page-handler="Cerrar">
                 <input type="hidden" name="id" value="@s.Guid" />
-                <button>Cerrar</button>
+                <button class="sec" data-confirmar="@(actual ? "Es la sesión que estás usando: tendrás que volver a entrar. ¿Cerrarla?" : null)">Cerrar</button>
             </form>
         </li>
     }
 </ul>
 @if (Model.Sesiones.Count > 1)
 {
-    <form method="post" asp-page-handler="CerrarDemas"><button>Cerrar todas las demás</button></form>
+    <form method="post" asp-page-handler="CerrarDemas"><button class="peligro" data-confirmar="¿Cerrar todas las sesiones menos esta?">Cerrar todas las demás</button></form>
 }

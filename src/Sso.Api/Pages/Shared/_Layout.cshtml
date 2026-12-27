@@ -1,30 +1,55 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService Autorizacion
+@{
+    // "Foco": páginas con una sola decisión que tomar, sin menú aunque haya sesión.
+    var conMenu = User.Identity?.IsAuthenticated == true && ViewData["Foco"] is not true;
+    var pagina = ViewContext.RouteData.Values["page"] as string;
+}
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] - SSO</title>
-    <style>
-        body { font-family: system-ui, sans-serif; max-width: 24rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.5; }
-        label { display: block; margin-top: 1rem; }
-        input, select, textarea { width: 100%; padding: .5rem; font: inherit; box-sizing: border-box; }
-        input[type=checkbox] { width: auto; }
-        .opcion { margin-top: .4rem; }
-        .linea { display: inline; }
-        body.ancho { max-width: 60rem; }
-        .ancho form { max-width: 36rem; }
-        fieldset { border: 0; padding: 0; margin: 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-        th, td { text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
-        button { margin-top: 1.5rem; padding: .6rem 1.2rem; font: inherit; }
-        code { overflow-wrap: anywhere; }
-        .error { color: #b00020; }
-    </style>
+    <link rel="icon" type="image/svg+xml" href="~/marca.svg" asp-append-version="true" />
+    <link rel="stylesheet" href="~/sso.css" asp-append-version="true" />
+    <script src="~/sso.js" asp-append-version="true"></script>
 </head>
-<body class="@(ViewData["Ancho"] is true ? "ancho" : null)">
-    <main>
-        <h1>@ViewData["Title"]</h1>
-        @RenderBody()
-    </main>
-</body>
+@if (conMenu)
+{
+    var administracion = ViewData["Administracion"] as IReadOnlyList<EntradaMenu> ?? await Menu.AdministracionAsync(Autorizacion, User);
+    <body class="panel">
+        <div class="lateral">
+            <a class="marca" asp-page="/Index"><img src="~/marca.svg" asp-append-version="true" alt="" />SSO</a>
+            <button type="button" class="abrir-menu" aria-expanded="false" aria-controls="menu">Menú</button>
+            <nav id="menu" aria-label="Principal">
+                <a asp-page="/Index" aria-current="@(pagina == "/Index" ? "page" : null)">Inicio</a>
+                <p>Mi cuenta</p>
+                @foreach (var e in Menu.Cuenta) { <a asp-page="@e.Pagina" aria-current="@(e.EsActual(pagina) ? "page" : null)">@e.Texto</a> }
+                @if (administracion.Count > 0)
+                {
+                    <p>Administración</p>
+                    @foreach (var e in administracion) { <a asp-page="@e.Pagina" aria-current="@(e.EsActual(pagina) ? "page" : null)">@e.Texto</a> }
+                }
+            </nav>
+            <form method="post" asp-page="/Cuenta/Logout"><span>@User.Identity!.Name</span><button>Cerrar sesión</button></form>
+        </div>
+        <main class="contenido">
+            @if (ViewData["Volver"] is ValueTuple<string, string> volver) { <a class="volver" asp-page="@volver.Item1">← @volver.Item2</a> }
+            <h1>@ViewData["Title"]</h1>
+            @RenderBody()
+        </main>
+    </body>
+}
+else
+{
+    <body class="foco">
+        <div class="imagen"></div>
+        <main>
+            <a class="marca" asp-page="/Index"><img src="~/marca.svg" asp-append-version="true" alt="" />SSO</a>
+            <h1>@ViewData["Title"]</h1>
+            @RenderBody()
+        </main>
+    </body>
+}
 </html>

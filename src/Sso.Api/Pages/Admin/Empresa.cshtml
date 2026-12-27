@@ -1,44 +1,62 @@
 @page "{guid:guid}"
 @model EmpresaModel
-@{ var e = Model.Ficha.Empresa; ViewData["Title"] = e.RazonSocial; ViewData["Ancho"] = true; }
-<p><a asp-page="Empresas">Todas las empresas</a></p>
+@{ var e = Model.Ficha.Empresa; ViewData["Title"] = e.RazonSocial; ViewData["Volver"] = ("/Admin/Empresas", "Todas las empresas"); }
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
-<p>@(e.Objeto.Padre is { } padre ? $"Depende de {padre.Nombre}." : "No depende de ninguna otra.") @(e.Objeto.EstaActivo ? "Habilitada." : e.Objeto.Enabled ? "Sin efecto: está deshabilitada una empresa de la que depende." : "Deshabilitada: sus usuarios y los de sus filiales no pueden entrar.")</p>
+<p><span class="estado @(e.Objeto.EstaActivo ? "" : "no")">@(e.Objeto.EstaActivo ? "Habilitada" : e.Objeto.Enabled ? "Sin efecto" : "Deshabilitada")</span>
+    @(e.Objeto.Padre is { } padre ? $"Depende de {padre.Nombre}." : "No depende de ninguna otra.") @(e.Objeto.EstaActivo ? "" : e.Objeto.Enabled ? "Está deshabilitada una empresa de la que depende." : "Sus usuarios y los de sus filiales no pueden entrar.")</p>
 @if (Model.Ficha.PuedeGestionar)
 {
-    <form method="post" asp-page-handler="Cambiar">
-        <label>Razón social <input name="RazonSocial" value="@(Model.RazonSocial ?? e.RazonSocial)" maxlength="150" required /></label>
-        <label>Identificador fiscal (opcional) <input name="IdentificadorFiscal" value="@(Model.IdentificadorFiscal ?? e.IdentificadorFiscal?.Valor)" /></label>
-        <button>Guardar</button>
-    </form>
-    @if (Model.Ficha.PuedeMover)
-    {
-        <h2>Mover</h2>
-        <form method="post" asp-page-handler="Mover">
-            <label>Depende de
-                <select name="Matriz">
-                    <option value="">Ninguna</option>
-                    @foreach (var m in Model.Matrices) { <option value="@m.Guid" selected="@(m.ObjetoGuid == e.Objeto.PadreGuid)">@m.RazonSocial</option> }
-                </select>
-            </label>
-            <button>Mover con sus filiales</button>
-        </form>
-    }
+    <section class="bloque">
+        <header><h2>Datos</h2></header>
+        <div>
+            <form method="post" asp-page-handler="Cambiar">
+                <label>Razón social <input name="RazonSocial" value="@(Model.RazonSocial ?? e.RazonSocial)" maxlength="150" required /></label>
+                <label>Identificador fiscal (opcional) <input name="IdentificadorFiscal" value="@(Model.IdentificadorFiscal ?? e.IdentificadorFiscal?.Valor)" /></label>
+                <button>Guardar</button>
+            </form>
+        </div>
+    </section>
 }
 @if (Model.Ficha.Aplicaciones.Count > 0)
 {
-    <h2>Aplicaciones</h2>
-    <p>Sus usuarios pueden entrar en las marcadas. Sus filiales no las heredan.</p>
-    <form method="post" asp-page-handler="Aplicaciones">
-        @foreach (var a in Model.Ficha.Aplicaciones)
-        {
-            <label class="opcion"><input type="checkbox" name="Aplicaciones" value="@a.Guid" checked="@Model.Ficha.Asignadas.Contains(a.Guid)" /> @a.Nombre <code>@a.ClientId</code> @(a.Enabled ? "" : "(deshabilitada)")</label>
-        }
-        <button>Guardar aplicaciones</button>
-    </form>
+    <section class="bloque">
+        <header><h2>Aplicaciones</h2><p>Sus usuarios pueden entrar en las marcadas. Sus filiales no las heredan.</p></header>
+        <div>
+            <form method="post" asp-page-handler="Aplicaciones">
+                <div>
+                    @foreach (var a in Model.Ficha.Aplicaciones)
+                    {
+                        <label class="opcion"><input type="checkbox" name="Aplicaciones" value="@a.Guid" checked="@Model.Ficha.Asignadas.Contains(a.Guid)" /> @a.Nombre <code>@a.ClientId</code> @(a.Enabled ? "" : "(deshabilitada)")</label>
+                    }
+                </div>
+                <button>Guardar aplicaciones</button>
+            </form>
+        </div>
+    </section>
 }
 @if (Model.Ficha.PuedeGestionar)
 {
-    <h2>Estado</h2>
-    <form method="post" asp-page-handler="Habilitar"><button name="habilitar" value="@(e.Objeto.Enabled ? "false" : "true")">@(e.Objeto.Enabled ? "Deshabilitar la empresa y sus filiales" : "Habilitar")</button></form>
+    @if (Model.Ficha.PuedeMover)
+    {
+        <section class="bloque">
+            <header><h2>Mover</h2><p>Se mueve con todas sus filiales.</p></header>
+            <div>
+                <form method="post" asp-page-handler="Mover">
+                    <label>Depende de
+                        <select name="Matriz">
+                            <option value="">Ninguna</option>
+                            @foreach (var m in Model.Matrices) { <option value="@m.Guid" selected="@(m.ObjetoGuid == e.Objeto.PadreGuid)">@m.RazonSocial</option> }
+                        </select>
+                    </label>
+                    <button class="sec">Mover con sus filiales</button>
+                </form>
+            </div>
+        </section>
+    }
+    <section class="bloque">
+        <header><h2>Estado</h2><p>Al deshabilitarla, sus usuarios y los de sus filiales no pueden entrar.</p></header>
+        <div>
+            <form method="post" asp-page-handler="Habilitar"><button name="habilitar" value="@(e.Objeto.Enabled ? "false" : "true")" class="@(e.Objeto.Enabled ? "peligro" : "")" data-confirmar="@(e.Objeto.Enabled ? $"Los usuarios de {e.RazonSocial} y sus filiales no podrán entrar. ¿Continuar?" : null)">@(e.Objeto.Enabled ? "Deshabilitar la empresa y sus filiales" : "Habilitar")</button></form>
+        </div>
+    </section>
 }
