@@ -1,0 +1,30 @@
+@page
+@using Sso.Api.Servicios
+@model SeguridadModel
+@{ ViewData["Title"] = "Seguridad"; }
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<h2>Verificación en dos pasos</h2>
+@if (Model.Codigos is not null) { <partial name="_CodigosRecuperacion" model="Model.Codigos" /> }
+@if (Model.Usuario.MfaActivo)
+{
+    <p>Activada. Te quedan @Model.CodigosDisponibles códigos de recuperación.</p>
+    <form method="post">
+        <label>Contraseña actual <input name="Password" type="password" autocomplete="current-password" required /></label>
+        <label>Código <input name="Codigo" autocomplete="one-time-code" required /></label>
+        <button asp-page-handler="Regenerar">Generar códigos nuevos</button>
+        @if (Model.PuedeDesactivar) { <button asp-page-handler="Desactivar">Desactivar</button> }
+    </form>
+}
+else
+{
+    <p>Desactivada. <a asp-page="ActivarMfa">Activar</a></p>
+}
+<h2>Alertas recientes</h2>
+@if (Model.Alertas.Count == 0) { <p>No hay alertas.</p> }
+<ul>
+    @foreach (var a in Model.Alertas)
+    {
+        <li><time>@a.Fecha.ToString("yyyy-MM-dd HH:mm") UTC</time>: @a.Detalle @(a.Ip is null ? "" : $"IP {a.Ip}.")</li>
+    }
+</ul>
+<p><a asp-page="Sesiones">Ver sesiones abiertas</a></p>

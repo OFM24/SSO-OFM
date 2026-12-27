@@ -10,12 +10,13 @@ public class CambiarPasswordModel(CuentaService cuentas) : PageModel
     [BindProperty] public string? Identificador { get; set; }
     [BindProperty] public string? Actual { get; set; }
     [BindProperty] public string? Nueva { get; set; }
+    [BindProperty] public string? Codigo { get; set; }
     public string? Error { get; private set; }
     public bool Cambiada { get; private set; }
 
     public async Task OnPostAsync(CancellationToken ct)
     {
-        Error = await cuentas.CambiarPasswordAsync(Identificador ?? "", Actual ?? "", Nueva ?? "", HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        Error = await cuentas.CambiarPasswordAsync(Identificador ?? "", Actual ?? "", Nueva ?? "", Codigo, ContextoAcceso.Web(HttpContext), ct);
         Cambiada = Error is null;
     }
 }

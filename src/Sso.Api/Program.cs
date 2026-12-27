@@ -1,14 +1,15 @@
 using System.Security.Cryptography.X509Certificates;
-using System.Threading.RateLimiting;
 using Artifact.Sso.MySql;
 using Artifact.Sso.MySql.Context;
 using Artifact.Sso.MySql.Entities;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.HttpOverrides;
 using Sso.Api;
 using Sso.Api.Endpoints;
+using Sso.Api.Proteccion;
 using Sso.Api.Servicios;
+using StackExchange.Redis;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,13 +18,65 @@ var servicios = builder.Services;
 servicios.AddOptions<SsoOptions>().BindConfiguration("Sso").ValidateDataAnnotations().ValidateOnStart();
 var opciones = builder.Configuration.GetSection("Sso").Get<SsoOptions>() ?? new SsoOptions();
 
+builder.AddTelemetria();
+builder.WebHost.ConfigureKestrel(k =>
+{
+    k.AddServerHeader = false;
+    k.Limits.MaxRequestBodySize = 64 * 1024; // Aquí solo llegan formularios pequeños.
+    k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10); // Conexiones que envían cabeceras a cuentagotas.
+    k.Limits.MaxConcurrentConnections = 10_000;
+});
+
 servicios.AddSsoMySql(builder.Configuration);
 servicios.AddScoped<CuentaService>();
+servicios.AddScoped<MfaService>();
+servicios.AddScoped<AlertasService>();
+servicios.AddSingleton<ColaCorreo>();
+servicios.AddHostedService<EnviadorCorreo>();
+servicios.AddHttpClient<PasswordsFiltradas>(c =>
+{
+    c.BaseAddress = new Uri($"https://{PasswordsFiltradas.Servidor}/");
+    c.Timeout = TimeSpan.FromSeconds(3);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("SSO");
+    c.DefaultRequestHeaders.Add("Add-Padding", "true"); // Iguala el tamaño de las respuestas.
+}).RemoveAllLoggers(); // La URL contiene parte del hash de la contraseña.
+
+// Límites de peticiones: compartidos si hay Redis; si no, por instancia.
+servicios.AddSingleton<ContadoresLocales>();
+if (builder.Configuration.GetConnectionString("Redis") is { Length: > 0 } redis)
+{
+    var cfgRedis = ConfigurationOptions.Parse(redis);
+    cfgRedis.AbortOnConnectFail = false; // El SSO arranca y funciona aunque Redis no esté.
+    cfgRedis.BacklogPolicy = BacklogPolicy.FailFast;
+    cfgRedis.AsyncTimeout = 500;
+    servicios.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(cfgRedis));
+    servicios.AddSingleton<IContadores, ContadoresRedis>();
+}
+else servicios.AddSingleton<IContadores>(s => s.GetRequiredService<ContadoresLocales>());
+servicios.AddSingleton<DeteccionAtaques>();
+servicios.AddSingleton<LimitePeticiones>();
+
+if (opciones.Proxies.Count > 0)
+    servicios.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.ForwardLimit = null; // Recorre la cadena mientras cada salto sea un proxy conocido.
+        o.KnownNetworks.Clear();
+        o.KnownProxies.Clear();
+        foreach (var red in opciones.Proxies.Select(Redes.Leer))
+            o.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(red.BaseAddress, red.PrefixLength));
+    });
+
+servicios.AddHostedService<LimpiezaTokens>();
 servicios.AddRazorPages();
 
-var proteccion = servicios.AddDataProtection().SetApplicationName("SSO-OFM");
-if (!string.IsNullOrEmpty(opciones.DataProtectionPath))
-    proteccion.PersistKeysToFileSystem(new DirectoryInfo(opciones.DataProtectionPath));
+// Claves en MySQL para que todas las instancias lean las mismas cookies y secretos TOTP.
+var proteccion = servicios.AddDataProtection().SetApplicationName("SSO-OFM").PersistKeysToDbContext<SsoDbContext>();
+if (!builder.Environment.IsDevelopment())
+{
+    var cifrado = Cargar(opciones.CertificadoCifrado, "CertificadoCifrado");
+    proteccion.ProtectKeysWithCertificate(cifrado).UnprotectKeysWithAnyCertificate(cifrado);
+}
 
 servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
 {
@@ -32,27 +85,44 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
     o.Cookie.SameSite = SameSiteMode.Lax;
     o.LoginPath = "/Cuenta/Login";
     o.AccessDeniedPath = "/Cuenta/Login";
-    o.ExpireTimeSpan = TimeSpan.FromHours(8);
+    o.ExpireTimeSpan = CuentaService.VigenciaWeb;
     o.Events = new CookieAuthenticationEvents
     {
         OnValidatePrincipal = Sesion.ValidarCookieAsync,
         OnRedirectToLogin = c => RedirigirOEstado(c, StatusCodes.Status401Unauthorized),
         OnRedirectToAccessDenied = c => RedirigirOEstado(c, StatusCodes.Status403Forbidden)
     };
+}).AddCookie(Sesion.EsquemaPendiente, o =>
+{
+    o.Cookie.Name = "__Host-sso-mfa";
+    o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+    o.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+    o.SlidingExpiration = false;
 });
-servicios.AddAuthorizationBuilder().AddPolicy(AdminEndpoints.Politica, p => p.RequireRole(Rol.Admin));
+servicios.AddAuthorizationBuilder().AddPolicy(AdminEndpoints.Politica, p =>
+{
+    p.RequireRole(Rol.Admin);
+    if (opciones.MfaObligatorioAdmin) p.RequireClaim(Sesion.ClaimMfa);
+});
 
 servicios.AddOpenIddict()
-    .AddCore(o => o.UseEntityFrameworkCore().UseDbContext<SsoDbContext>())
+    // MySQL no admite el SQL de las operaciones masivas (DELETE con LIMIT en una subconsulta).
+    .AddCore(o => o.UseEntityFrameworkCore().UseDbContext<SsoDbContext>().DisableBulkOperations())
     .AddServer(o =>
     {
-        o.SetAuthorizationEndpointUris("connect/authorize")
+        if (opciones.Issuer is not null) o.SetIssuer(opciones.Issuer);
+        o.SetAuthorizationEndpointUris("connect/authorize", AuthorizeChallenge.Ruta.TrimStart('/'))
             .SetTokenEndpointUris("connect/token")
             .SetUserInfoEndpointUris("connect/userinfo")
-            .SetEndSessionEndpointUris("connect/logout");
+            .SetEndSessionEndpointUris("connect/logout")
+            .SetIntrospectionEndpointUris("connect/introspect")
+            .SetRevocationEndpointUris("connect/revoke");
         o.AllowAuthorizationCodeFlow().RequireProofKeyForCodeExchange().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         o.Configure(c => c.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain)); // Solo S256.
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
+        o.AddAuthorizeChallenge();
+        IntrospeccionSesion.Registrar(o);
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetRefreshTokenLifetime(TimeSpan.FromDays(14));
         // Los access tokens van firmados pero sin cifrar, para que cualquier API pueda validarlos con el JWKS.
         o.DisableAccessTokenEncryption();
@@ -67,28 +137,16 @@ servicios.AddOpenIddict()
             .EnableUserInfoEndpointPassthrough().EnableEndSessionEndpointPassthrough();
     });
 
-// Limita por IP los envíos de formularios (login, registro, cambio de contraseña).
-servicios.AddRateLimiter(o =>
-{
-    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
-        HttpMethods.IsPost(http.Request.Method) && http.Request.Path.StartsWithSegments("/Cuenta")
-            ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = http.RequestServices.GetRequiredService<IOptions<SsoOptions>>().Value.PeticionesPorMinuto,
-                Window = TimeSpan.FromMinutes(1)
-            })
-            : RateLimitPartition.GetNoLimiter(""));
-});
-
 var app = builder.Build();
 await app.InicializarAsync();
 
+if (opciones.Proxies.Count > 0) app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler(e => e.Run(c => c.Response.WriteAsync("Se ha producido un error.")));
     app.UseHsts();
 }
+app.UseMiddleware<LimitePeticiones>();
 app.UseHttpsRedirection();
 app.Use((http, siguiente) =>
 {
@@ -97,13 +155,13 @@ app.Use((http, siguiente) =>
     return siguiente(http);
 });
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapConnect();
 app.MapAdmin();
 app.MapHealthChecks("/health");
+app.MapHealthChecks("/health/live", new() { Predicate = _ => false }); // El proceso responde, sin mirar la BD.
 app.Run();
 
 static Task RedirigirOEstado(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> contexto, int estado)
