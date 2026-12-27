@@ -49,7 +49,9 @@ Unos tests fallan si el dominio o los casos de uso pasan a depender de la base d
 | `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa`, `/revocar-tokens` | Solo rol Admin con MFA; exigen la cabecera `X-Requested-With` |
 | `/health`, `/health/live` | Estado con la base de datos, y solo del proceso |
 
-Un usuario registrado no puede entrar hasta que un administrador lo verifica. ## Aplicaciones y permisos
+Un usuario registrado no puede entrar hasta que un administrador lo verifica.
+
+## Aplicaciones y permisos
 
 Las aplicaciones se dan de alta en `/Admin/Aplicaciones` o en `Sso:Clientes`. Las de la configuración se reescriben en cada arranque y no se pueden cambiar desde el panel; con `ClientSecret` son confidenciales y pueden usar client credentials.
 
