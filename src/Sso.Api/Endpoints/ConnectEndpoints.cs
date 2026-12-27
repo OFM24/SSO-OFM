@@ -1,11 +1,10 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using Sso.Api.Servicios;
 using Sso.Application;
+using Sso.Application.Puertos;
 using Sso.Domain;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -14,6 +13,10 @@ namespace Sso.Api.Endpoints;
 /// <summary>Endpoints de OpenID Connect. OpenIddict valida antes cliente, redirect URI, PKCE y tokens.</summary>
 public static class ConnectEndpoints
 {
+    /// <summary>Roles del usuario en la aplicación que pide el token.</summary>
+    public const string ClaimRolesAplicacion = "roles_aplicacion";
+    /// <summary>Lo añade la pantalla de consentimiento cuando el usuario dice que no.</summary>
+    public const string ConsentimientoDenegado = "sso_denegado";
     private const string Servidor = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
 
     public static void MapConnect(this IEndpointRouteBuilder app)
@@ -29,7 +32,7 @@ public static class ConnectEndpoints
         }).DisableAntiforgery();
     }
 
-    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IOptions<SsoOptions> opciones)
+    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, Consentimientos consentimientos, EmisorTokens emisor)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
@@ -39,19 +42,35 @@ public static class ConnectEndpoints
         if (valida is null || caducada || peticion.HasPromptValue(PromptValues.Login))
         {
             if (peticion.HasPromptValue(PromptValues.None)) return Rechazar(Errors.LoginRequired, "Se requiere iniciar sesión.");
-            // Se quita 'prompt' para no volver a pedir el login al regresar.
-            var parametros = (http.Request.HasFormContentType ? http.Request.Form.ToList() : http.Request.Query.ToList())
-                .Where(p => p.Key != Parameters.Prompt);
-            return Results.Challenge(new AuthenticationProperties
-            {
-                RedirectUri = http.Request.PathBase + http.Request.Path + QueryString.Create(parametros)
-            }, [Sesion.Esquema]);
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = Repetir(http, PromptValues.Login) }, [Sesion.Esquema]);
         }
-        return Results.SignIn(CrearPrincipal(valida, peticion.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
+
+        var aplicacion = (await aplicaciones.ObtenerAsync(peticion.ClientId!, http.RequestAborted))!;
+        string? autorizacion = null;
+        if (aplicacion.Consentimiento)
+        {
+            if (http.Request.Query.ContainsKey(ConsentimientoDenegado)) return Rechazar(Errors.AccessDenied, "The user denied the request.");
+            autorizacion = await consentimientos.BuscarAsync(valida.Usuario.Guid, aplicacion.ClientId, peticion.GetScopes(), http.RequestAborted);
+            if (autorizacion is null || peticion.HasPromptValue(PromptValues.Consent))
+                return peticion.HasPromptValue(PromptValues.None)
+                    ? Rechazar(Errors.ConsentRequired, "Se requiere el consentimiento del usuario.")
+                    : Results.Redirect("/Cuenta/Consentimiento" + QueryString.Create("returnUrl", Repetir(http, PromptValues.Consent)));
+        }
+        return Results.SignIn(await emisor.CrearAsync(valida, aplicacion.ClientId, peticion.GetScopes(), autorizacion, http.RequestAborted), authenticationScheme: Servidor);
+    }
+
+    /// <summary>La misma petición como URL, sin el valor de 'prompt' ya atendido para no volver a pedirlo al regresar.</summary>
+    private static string Repetir(HttpContext http, string atendido)
+    {
+        var parametros = (http.Request.HasFormContentType ? http.Request.Form.ToList() : http.Request.Query.ToList())
+            .SelectMany(p => p.Value.Select(v => KeyValuePair.Create(p.Key, p.Key == Parameters.Prompt
+                ? string.Join(' ', (v ?? "").Split(' ').Where(x => x != atendido)) : v)))
+            .Where(p => !string.IsNullOrEmpty(p.Value));
+        return http.Request.PathBase + http.Request.Path + QueryString.Create(parametros);
     }
 
     /// <summary>Cambia usuario y contraseña por un código de un solo uso, que se canjea en /connect/token con PKCE.</summary>
-    private static async Task<IResult> AutorizarConPasswordAsync(HttpContext http, IniciarSesion login, IOpenIddictApplicationManager clientes, IOptions<SsoOptions> opciones)
+    private static async Task<IResult> AutorizarConPasswordAsync(HttpContext http, IniciarSesion login, IOpenIddictApplicationManager clientes, EmisorTokens emisor)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var cliente = (await clientes.FindByClientIdAsync(peticion.ClientId!, http.RequestAborted))!;
@@ -68,7 +87,7 @@ public static class ConnectEndpoints
         // OAuth exige ASCII en error_description. El estado de la cuenta solo llega aquí si la contraseña era correcta.
         return estado switch
         {
-            ResultadoAcceso.Permitido => Results.SignIn(CrearPrincipal(new SesionValida(usuario!, sesion!), peticion.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor),
+            ResultadoAcceso.Permitido => Results.SignIn(await emisor.CrearAsync(new SesionValida(usuario!, sesion!), peticion.ClientId!, peticion.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor),
             ResultadoAcceso.PasswordNoVigente => Rechazar(AuthorizeChallenge.RedirectToWeb, "The password must be changed on the web."),
             ResultadoAcceso.MfaRequerido => Rechazar(AuthorizeChallenge.FaltaAutorizacion, "Repeat the request with the otp parameter."),
             ResultadoAcceso.MfaPorActivar => Rechazar(AuthorizeChallenge.RedirectToWeb, "A second factor must be set up on the web."),
@@ -78,15 +97,12 @@ public static class ConnectEndpoints
         };
     }
 
-    private static async Task<IResult> TokenAsync(HttpContext http, Sesiones sesiones, IOptions<SsoOptions> opciones)
+    private static async Task<IResult> TokenAsync(HttpContext http, Sesiones sesiones, EmisorTokens emisor)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         if (peticion.IsClientCredentialsGrantType())
         {
-            var identidad = NuevaIdentidad();
-            identidad.SetClaim(Claims.Subject, peticion.ClientId).SetClaim(Claims.Name, peticion.ClientId);
-            identidad.SetScopes(peticion.GetScopes()).SetResources(Audiencias(peticion, opciones)).SetDestinations(static _ => [Destinations.AccessToken]);
-            return Results.SignIn(new ClaimsPrincipal(identidad), authenticationScheme: Servidor);
+            return Results.SignIn(await emisor.CrearParaAplicacionAsync(peticion.ClientId!, peticion.GetScopes(), http.RequestAborted), authenticationScheme: Servidor);
         }
 
         // Authorization code o refresh token: se relee el usuario para aplicar bloqueos y cambios recientes.
@@ -95,7 +111,7 @@ public static class ConnectEndpoints
             previo?.HasScope(Scopes.OfflineAccess) == true ? SesionUsuario.VigenciaTokens : null, http.RequestAborted);
         return valida is null
             ? Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.")
-            : Results.SignIn(CrearPrincipal(valida, previo!.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
+            : Results.SignIn(await emisor.CrearAsync(valida, peticion.ClientId!, previo!.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor);
     }
 
     private static async Task<IResult> UserInfoAsync(HttpContext http)
@@ -105,40 +121,9 @@ public static class ConnectEndpoints
         var datos = new Dictionary<string, object?> { [Claims.Subject] = principal.GetClaim(Claims.Subject) };
         if (principal.HasScope(Scopes.Profile)) datos[Claims.Name] = principal.GetClaim(Claims.Name);
         if (principal.HasScope(Scopes.Email)) datos[Claims.Email] = principal.GetClaim(Claims.Email);
-        if (principal.HasScope(Scopes.Roles)) datos[Claims.Role] = principal.GetClaims(Claims.Role);
+        if (principal.HasScope(Scopes.Roles)) (datos[Claims.Role], datos[ClaimRolesAplicacion]) = (principal.GetClaims(Claims.Role), principal.GetClaims(ClaimRolesAplicacion));
         return Results.Json(datos);
     }
-
-    private static ClaimsPrincipal CrearPrincipal(SesionValida valida, IEnumerable<string> scopes, IEnumerable<string> audiencias)
-    {
-        var usuario = valida.Usuario;
-        var identidad = NuevaIdentidad();
-        identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())
-            .SetClaim(Claims.Name, usuario.NombreUsuario.Valor)
-            .SetClaim(Claims.Email, usuario.Email.Valor)
-            .SetClaim(Claims.Role, usuario.Rol.Nombre)
-            .SetClaim("empresa", usuario.Objeto.Empresa)
-            .SetClaim(Sesion.ClaimSello, usuario.SecurityStamp.ToString())
-            .SetClaim(Sesion.ClaimSesion, valida.Sesion.Guid.ToString())
-            .SetClaim(Sesion.ClaimHuella, Usuario.Huella(usuario.SecurityStamp));
-        identidad.SetScopes(scopes).SetResources(audiencias);
-        identidad.SetDestinations(claim => claim.Type switch
-        {
-            Claims.Name or "empresa" when identidad.HasScope(Scopes.Profile) => [Destinations.AccessToken, Destinations.IdentityToken],
-            Claims.Email when identidad.HasScope(Scopes.Email) => [Destinations.AccessToken, Destinations.IdentityToken],
-            Claims.Role when identidad.HasScope(Scopes.Roles) => [Destinations.AccessToken, Destinations.IdentityToken],
-            Sesion.ClaimSesion => [Destinations.AccessToken, Destinations.IdentityToken],
-            Sesion.ClaimHuella => [Destinations.AccessToken],
-            // Sin destino, el claim solo viaja cifrado en el código y el refresh token (caso del sello).
-            _ => []
-        });
-        return new ClaimsPrincipal(identidad);
-    }
-
-    private static IEnumerable<string> Audiencias(OpenIddictRequest peticion, IOptions<SsoOptions> opciones) =>
-        opciones.Value.Clientes.FirstOrDefault(c => c.ClientId == peticion.ClientId)?.Audiencias ?? [];
-
-    private static ClaimsIdentity NuevaIdentidad() => new(Servidor, Claims.Name, Claims.Role);
 
     private static IResult Rechazar(string error, string descripcion) => Results.Forbid(new AuthenticationProperties(new Dictionary<string, string?>
     {

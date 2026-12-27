@@ -1,0 +1,18 @@
+@page
+@model AplicacionesModel
+@{ ViewData["Title"] = "Aplicaciones"; ViewData["Ancho"] = true; }
+<p><a asp-page="Aplicacion">Registrar una aplicación</a> · <a asp-page="/Index">Inicio</a></p>
+<table>
+    <thead><tr><th>Nombre</th><th>client_id</th><th>Tipo</th><th>Origen</th></tr></thead>
+    <tbody>
+    @foreach (var a in Model.Lista)
+    {
+        <tr>
+            <td><a asp-page="Aplicacion" asp-route-id="@a.ClientId">@a.Nombre</a></td>
+            <td><code>@a.ClientId</code></td>
+            <td>@(a.Introspeccion ? "API" : a.Confidencial ? "Con secreto" : "Pública")</td>
+            <td>@(Model.EsDeConfiguracion(a.ClientId) ? "Configuración" : "Panel")</td>
+        </tr>
+    }
+    </tbody>
+</table>

@@ -24,7 +24,7 @@ else
         <label>Nombre, para reconocerlo después <input name="Nombre" maxlength="@TokenLargaDuracion.NombreMaximo" value="@(Model.Error is null ? "" : Model.Nombre)" required /></label>
         <label>API
             <select name="Api" required>
-                @foreach (var api in Model.Apis) { <option value="@api.Id">@api.Nombre</option> }
+                @foreach (var api in Model.Apis) { <option value="@api.ClientId">@api.Nombre</option> }
             </select>
         </label>
         <label>Duración

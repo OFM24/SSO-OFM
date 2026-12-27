@@ -1,7 +1,10 @@
-# MySQL, Redis y visor de telemetría para desarrollo. Copia .env.example a .env y define las contraseñas.
+# MySQL, Redis y visor de telemetría para desarrollo. En un servidor, arranca solo mysql y redis. Copia .env.example a .env y define las contraseñas.
 services:
   mysql:
     image: mysql:8.0
+    restart: unless-stopped
+    # Permite al usuario sso crear los triggers que protegen la auditoría.
+    command: ["--log-bin-trust-function-creators=1"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?define MYSQL_ROOT_PASSWORD en .env}
       MYSQL_DATABASE: sso
@@ -14,6 +17,7 @@ services:
   # Límites de peticiones compartidos entre instancias.
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
     ports:
       - "127.0.0.1:6379:6379"

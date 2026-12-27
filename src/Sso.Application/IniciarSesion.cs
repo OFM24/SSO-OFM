@@ -8,7 +8,7 @@ namespace Sso.Application;
 /// <param name="Sesion">Presente solo si el acceso se completó.</param>
 public record ResultadoLogin(ResultadoAcceso Estado, Usuario? Usuario, SesionUsuario? Sesion);
 
-public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepository seguridad, Alertas alertas, TimeProvider reloj,
+public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepository seguridad, IPasskeyRepository passkeys, IUsuarioRepository usuarios, Alertas alertas, TimeProvider reloj,
     IOptions<OpcionesCuentas> opciones)
 {
     /// <summary>Comprueba usuario y contraseña y, si se indica, el segundo factor.</summary>
@@ -52,6 +52,19 @@ public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepos
             await alertas.CrearAsync(TipoAlerta.AccesoNuevo, usuario, contexto.Ip,
                 $"Acceso desde un dispositivo y una red nuevos: {ContextoAcceso.DescribirDispositivo(contexto.UserAgent)}.", ct);
         return new ResultadoLogin(ResultadoAcceso.Permitido, usuario, sesion);
+    }
+
+    /// <summary>Con una respuesta de WebAuthn ya comprobada. Equivale a dos factores: el dispositivo y el PIN o la biometría que lo desbloquean.</summary>
+    public async Task<ResultadoLogin> ConPasskeyAsync(Passkey passkey, long contador, ContextoAcceso contexto, CancellationToken ct = default)
+    {
+        using var traza = Instrumentacion.Trazas.StartActivity("sso.login");
+        var usuario = await usuarios.ObtenerAsync(passkey.UsuarioGuid, ct);
+        if (usuario is null || !await passkeys.RegistrarUsoAsync(passkey.Guid, contador, ct))
+            return await RechazarAsync(ResultadoAcceso.CredencialesInvalidas, usuario, contexto, ct);
+        var estado = usuario.ComprobarAcceso(reloj.Ahora());
+        return estado == ResultadoAcceso.Permitido
+            ? await CompletarAsync(usuario, contexto, conMfa: true, ct)
+            : await RechazarAsync(estado, usuario, contexto, ct);
     }
 
     private async Task<ResultadoLogin> ComprobarMfaAsync(Usuario usuario, string codigo, ContextoAcceso contexto, CancellationToken ct) =>

@@ -12,12 +12,18 @@ public class RelojFalso : TimeProvider
 }
 
 /// <summary>Persistencia y demás puertos en memoria.</summary>
-public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword, ICifradorSecretos, IPasswordsFiltradas, ICorreo, IDeteccionAtaques, ITokenRepository, ICatalogoApis
+public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword, ICifradorSecretos, IPasswordsFiltradas, ICorreo, IDeteccionAtaques, ITokenRepository, IRegistroAplicaciones,
+    IAuditoriaRepository, IRolRepository, IPasskeyRepository
 {
     public List<Usuario> Usuarios { get; } = [];
     public List<SesionUsuario> Sesiones { get; } = [];
     public List<Alerta> Alertas { get; } = [];
-    public List<ResultadoAcceso> Auditoria { get; } = [];
+    public List<EventoAuditoria> Eventos { get; } = [];
+    public IEnumerable<ResultadoAcceso> Auditoria => Eventos.Where(e => e.Tipo == TipoEvento.Acceso).Select(e => e.Resultado!.Value);
+    public List<Aplicacion> Aplicaciones { get; } = [new() { ClientId = "api", Nombre = "API", Confidencial = true, Introspeccion = true }];
+    public List<RolAplicacion> RolesApp { get; } = [];
+    public List<Passkey> Passkeys { get; } = [];
+    public string PrefijoHash { get; set; } = "hash:";
     public List<Mensaje> Correos { get; } = [];
     public List<TokenLargaDuracion> Tokens { get; } = [];
     public Dictionary<Guid, int> Fallos { get; } = [];
@@ -39,7 +45,47 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         Task.FromResult((Fallos[guid] = Fallos.GetValueOrDefault(guid) + 1) == maximo);
     public void Agregar(Usuario usuario) => Usuarios.Add(usuario);
     public void AgregarHistorico(Usuario usuario) => _historico.Add(usuario.PasswordHash);
-    public void Auditar(Guid? usuarioGuid, ResultadoAcceso resultado, string? ip) => Auditoria.Add(resultado);
+    public Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Usuario>>(Usuarios);
+    public Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Rol>>([Rol(Sso.Domain.Rol.AdminId, "Admin"), Rol(Sso.Domain.Rol.UsuarioId, "Usuario")]);
+    private static Rol Rol(int id, string nombre)
+    {
+        var rol = (Rol)Activator.CreateInstance(typeof(Rol), nonPublic: true)!;
+        typeof(Rol).GetProperty("Id")!.SetValue(rol, id);
+        typeof(Rol).GetProperty("Nombre")!.SetValue(rol, nombre);
+        return rol;
+    }
+
+    public Task RegistrarAsync(EventoAuditoria evento, CancellationToken ct = default)
+    {
+        Eventos.Add(evento);
+        return Task.CompletedTask;
+    }
+    public Task<IReadOnlyList<EventoAuditoria>> UltimosAsync(Guid? usuario, int cantidad, long? antesDe = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<EventoAuditoria>>(Eventos);
+    public Task<long?> BuscarAlteracionAsync(CancellationToken ct = default) => Task.FromResult<long?>(null);
+
+    public Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Aplicacion>>(Aplicaciones);
+    public Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default) => Task.FromResult(Aplicaciones.SingleOrDefault(a => a.ClientId == clientId));
+    public Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default)
+    {
+        Aplicaciones.RemoveAll(a => a.ClientId == aplicacion.ClientId);
+        Aplicaciones.Add(aplicacion);
+        return Task.CompletedTask;
+    }
+    public Task<bool> BorrarAsync(string clientId, CancellationToken ct = default) => Task.FromResult(Aplicaciones.RemoveAll(a => a.ClientId == clientId) == 1);
+    public bool EsDeConfiguracion(string clientId) => clientId == "api";
+
+    Task<IReadOnlyList<RolAplicacion>> IRolRepository.ListarAsync(string? clienteId, CancellationToken ct) => Task.FromResult<IReadOnlyList<RolAplicacion>>(RolesApp);
+    Task<IReadOnlyList<RolAplicacion>> IRolRepository.DeUsuarioAsync(Guid usuario, string? clienteId, CancellationToken ct) => throw new NotSupportedException();
+    public Task<bool> CrearAsync(RolAplicacion rol, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<bool> BorrarAsync(Guid rol, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task EstablecerAsync(Guid usuario, IReadOnlyCollection<Guid> roles, CancellationToken ct = default) => Task.CompletedTask;
+
+    public void Agregar(Passkey passkey) => Passkeys.Add(passkey);
+    public Task<Passkey?> BuscarAsync(byte[] credencialId, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<IReadOnlyList<Passkey>> DeUsuarioAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Passkey>>(Passkeys);
+    public Task<bool> RegistrarUsoAsync(Guid passkey, long contador, CancellationToken ct = default) => Task.FromResult(contador > 0);
+    public Task<bool> BorrarAsync(Guid passkey, Guid usuario, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<int> BorrarTodasAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult(Passkeys.RemoveAll(p => p.UsuarioGuid == usuario));
     public Task GuardarAsync(CancellationToken ct = default) => Task.CompletedTask;
 
     public void Agregar(SesionUsuario sesion) => Sesiones.Add(sesion);
@@ -76,10 +122,10 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public Task<bool> RevocarAsync(Guid token, Guid usuario, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.Guid == token) == 1);
     public Task<int> RevocarTodosAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.UsuarioGuid == usuario));
     public Task<int> BorrarAnterioresAsync(DateTime limiteUtc, CancellationToken ct = default) => throw new NotSupportedException();
-    public IReadOnlyList<ApiDisponible> Listar() => [new("api", "API")];
 
-    public string Hash(string password) => "hash:" + password;
-    public bool Verificar(string hash, string password) => hash == Hash(password);
+    public string Hash(string password) => PrefijoHash + password;
+    public bool Verificar(string hash, string password) => hash.Split(':')[1] == password;
+    public bool NecesitaRenovarse(string hash) => !hash.StartsWith(PrefijoHash);
     public void VerificarFicticio(string password) => VerificacionesFicticias++;
     public string Cifrar(byte[] secreto, Guid usuario) => usuario + ":" + Convert.ToHexString(secreto);
     public byte[]? Descifrar(string cifrado, Guid usuario) => cifrado.StartsWith(usuario + ":") ? Convert.FromHexString(cifrado[37..]) : null;
@@ -91,6 +137,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         .AddSingleton(reloj).AddSsoApplication()
         .AddSingleton<IUsuarioRepository>(this).AddSingleton<ISeguridadRepository>(this).AddSingleton<IHasherPassword>(this).AddSingleton<ICifradorSecretos>(this)
         .AddSingleton<IPasswordsFiltradas>(this).AddSingleton<ICorreo>(this).AddSingleton<IDeteccionAtaques>(this)
-        .AddSingleton<ITokenRepository>(this).AddSingleton<ICatalogoApis>(this)
+        .AddSingleton<ITokenRepository>(this).AddSingleton<IRegistroAplicaciones>(this)
+        .AddSingleton<IAuditoriaRepository>(this).AddSingleton<IRolRepository>(this).AddSingleton<IPasskeyRepository>(this)
         .BuildServiceProvider(validateScopes: false);
 }

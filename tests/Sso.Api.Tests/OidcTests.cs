@@ -113,4 +113,19 @@ public class OidcTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Equal(HttpStatusCode.OK, (await TokenAsync(sso.Navegador(), Campos("secreto-de-prueba"))).Item1);
         Assert.Equal(HttpStatusCode.Unauthorized, (await TokenAsync(sso.Navegador(), Campos("otro"))).Item1);
     }
+
+    [Theory]
+    [InlineData("https://malo.example.net/robo")]
+    [InlineData("https://app.example.com/callback/")]
+    [InlineData("https://app.example.com/callback?x=1")]
+    [InlineData("https://app.example.com/Callback")]
+    [InlineData("https://app.example.com.malo.example.net/callback")]
+    [InlineData("https://app.example.com:8443/callback")]
+    public async Task El_codigo_solo_se_entrega_en_la_URL_registrada(string uri)
+    {
+        var web = sso.Navegador();
+        await web.LoginAsync(await sso.RegistrarAsync(), SsoFactory.Password);
+        var respuesta = await web.GetAsync(Autorizar().Replace(Uri.EscapeDataString(SsoFactory.RedirectUri), Uri.EscapeDataString(uri)));
+        Assert.Equal((HttpStatusCode.BadRequest, null), (respuesta.StatusCode, respuesta.Headers.Location));
+    }
 }

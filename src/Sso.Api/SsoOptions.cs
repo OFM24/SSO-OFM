@@ -45,7 +45,11 @@ public class SmtpOptions
 
 public class CertificadoOptions
 {
-    public required string Path { get; set; }
+    /// <summary>Fichero PFX.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>El PFX en base64, para guardarlo como secreto en AppConfig. Tiene preferencia sobre <see cref="Path"/>.</summary>
+    public string? Pfx { get; set; }
     public string? Password { get; set; }
 }
 
@@ -65,6 +69,15 @@ public class ClienteOptions
 
     /// <summary>APIs a las que van dirigidos los tokens de este cliente (claim "aud"): el ClientId de cada una.</summary>
     public List<string> Audiencias { get; set; } = [];
+
+    /// <summary>Scopes que puede pedir: profile, email, roles y offline_access. Vacío: todos.</summary>
+    public List<string> Scopes { get; set; } = [];
+
+    /// <summary>Pregunta al usuario antes de compartir sus datos. Actívalo en aplicaciones de terceros.</summary>
+    public bool Consentimiento { get; set; }
+
+    /// <summary>URL que recibe un aviso firmado al cerrarse una sesión (OpenID Connect Back-Channel Logout). Requiere Issuer.</summary>
+    public string? LogoutUri { get; set; }
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
 }

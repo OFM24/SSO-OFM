@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
+using Sso.Api.Servicios;
 using Sso.Application;
 
 namespace Sso.Api.Pages.Cuenta;
@@ -19,7 +20,7 @@ public class RegistroModel(RegistrarUsuario registro, IOptions<SsoOptions> opcio
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if (!opciones.Value.PermitirRegistro) return NotFound();
-        Error = await registro.EjecutarAsync(NombreUsuario ?? "", Email ?? "", Password ?? "", Empresa ?? "", ct);
+        Error = await registro.EjecutarAsync(NombreUsuario ?? "", Email ?? "", Password ?? "", Empresa ?? "", ContextoHttp.Web(HttpContext), ct);
         Creado = Error is null;
         return Page();
     }

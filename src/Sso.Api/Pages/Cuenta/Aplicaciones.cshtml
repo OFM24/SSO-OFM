@@ -1,0 +1,15 @@
+@page
+@using Sso.Api.Servicios
+@model AplicacionesModel
+@{ ViewData["Title"] = "Aplicaciones autorizadas"; }
+@if (Model.Lista.Count == 0) { <p>No has dado permiso a ninguna aplicación externa.</p> }
+<ul>
+    @foreach (var c in Model.Lista)
+    {
+        <li>
+            <strong>@c.Aplicacion</strong>, desde el @c.Fecha?.ToString("yyyy-MM-dd")
+            <ul>@foreach (var s in c.Scopes.Where(s => s != "openid")) { <li>@Consentimientos.Describir(s)</li> }</ul>
+            <form method="post"><input type="hidden" name="id" value="@c.ClientId" /><button>Retirar permiso</button></form>
+        </li>
+    }
+</ul>

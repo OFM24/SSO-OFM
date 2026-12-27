@@ -6,10 +6,21 @@
     <ul>
         <li><a asp-page="/Cuenta/Seguridad">Seguridad y alertas</a></li>
         <li><a asp-page="/Cuenta/Sesiones">Sesiones abiertas</a></li>
+        <li><a asp-page="/Cuenta/Passkeys">Passkeys</a></li>
+        <li><a asp-page="/Cuenta/Aplicaciones">Aplicaciones autorizadas</a></li>
         <li><a asp-page="/Cuenta/Tokens">Tokens de larga duración</a></li>
         <li><a asp-page="/Cuenta/CambiarPassword">Cambiar contraseña</a></li>
         <li><a asp-page="/Cuenta/ApiSecret">API secret</a></li>
     </ul>
+    @if (User.IsInRole(Sso.Domain.Rol.Admin))
+    {
+        <h2>Administración</h2>
+        <ul>
+            <li><a asp-page="/Admin/Aplicaciones">Aplicaciones</a></li>
+            <li><a asp-page="/Admin/Usuarios">Usuarios y roles</a></li>
+            <li><a asp-page="/Admin/Auditoria">Auditoría</a></li>
+        </ul>
+    }
     <form method="post" asp-page="/Cuenta/Logout"><button>Cerrar sesión</button></form>
 }
 else

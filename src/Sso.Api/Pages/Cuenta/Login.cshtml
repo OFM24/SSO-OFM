@@ -8,4 +8,10 @@
     <label>Contraseña <input name="Password" type="password" autocomplete="current-password" required /></label>
     <button>Entrar</button>
 </form>
+<form method="post" data-passkey="acceso" hidden>
+    <input type="hidden" asp-for="ReturnUrl" />
+    <p class="error" role="alert"></p>
+    <button>Entrar con una passkey</button>
+</form>
 <p><a asp-page="Registro">Crear cuenta</a> · <a asp-page="CambiarPassword">Cambiar contraseña</a></p>
+<script src="/passkeys.js" defer></script>

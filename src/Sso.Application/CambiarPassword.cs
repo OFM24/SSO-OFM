@@ -6,7 +6,7 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 public class CambiarPassword(VerificadorCredenciales credenciales, IUsuarioRepository usuarios, ISeguridadRepository seguridad, ITokenRepository tokens, IHasherPassword passwords,
-    PoliticaPassword politica, Alertas alertas, TimeProvider reloj, IOptions<OpcionesCuentas> opciones)
+    PoliticaPassword politica, Alertas alertas, Auditoria auditoria, TimeProvider reloj, IOptions<OpcionesCuentas> opciones)
 {
     /// <summary>Permite cambiar también una contraseña fuera de vigencia. Devuelve un error, o null si se cambió.</summary>
     public async Task<string?> EjecutarAsync(string identificador, string actual, string nueva, string? codigoMfa, ContextoAcceso contexto, CancellationToken ct = default)
@@ -27,7 +27,7 @@ public class CambiarPassword(VerificadorCredenciales credenciales, IUsuarioRepos
 
         usuarios.AgregarHistorico(usuario);
         usuario.EstablecerPassword(passwords.Hash(nueva), reloj.Ahora(), politica.Vigencia);
-        await usuarios.GuardarAsync(ct);
+        await auditoria.RegistrarAsync(TipoEvento.PasswordCambiada, usuario.Guid, contexto, ct: ct); // Guarda también el cambio.
         await seguridad.CerrarSesionesAsync(usuario.Guid, ct: ct);
         var detalle = "Se ha cambiado la contraseña y se han cerrado todas las sesiones.";
         // No se revocan: con el cambio periódico de contraseña los tokens durarían como mucho lo que ella.

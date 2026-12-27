@@ -1,0 +1,29 @@
+@page "{guid:guid}"
+@model UsuarioModel
+@{ ViewData["Title"] = $"Usuario {Model.Datos.NombreUsuario.Valor}"; ViewData["Ancho"] = true; var u = Model.Datos; }
+<p><a asp-page="Usuarios">Todos los usuarios</a> · <a asp-page="Auditoria" asp-route-usuario="@u.Guid">Su actividad</a></p>
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<p>@u.Email.Valor, @u.Objeto.Empresa. @(u.Blocked ? "Bloqueado" : u.Verificado ? "Activo" : "Sin verificar"). Segundo factor: @(u.MfaActivo ? "sí" : "no").</p>
+<form method="post" asp-page-handler="Accion">
+    @if (!u.Verificado) { <button name="accion" value="verificar">Verificar</button> }
+    @if (u.Blocked || u.BloqueadoHasta is not null) { <button name="accion" value="desbloquear">Desbloquear</button> }
+    @if (!u.Blocked) { <button name="accion" value="bloquear">Bloquear</button> }
+    <button name="accion" value="restablecer-mfa">Restablecer segundo factor</button>
+    <button name="accion" value="revocar-tokens">Revocar tokens de larga duración</button>
+</form>
+<h2>Roles</h2>
+<form method="post" asp-page-handler="Roles">
+    <label>Rol global
+        <select name="RolGlobal">@foreach (var r in Model.Globales) { <option value="@r.Id" selected="@(r.Id == u.RolId)">@r.Nombre</option> }</select>
+    </label>
+    @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
+    {
+        <p>En <code>@grupo.Key</code></p>
+        @foreach (var r in grupo)
+        {
+            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@Model.Asignados.Contains(r.Guid)" /> @r.Nombre</label>
+        }
+    }
+    <button>Guardar roles</button>
+</form>
+<p>Los tokens ya emitidos conservan los roles anteriores hasta que se renuevan, como mucho 15 minutos.</p>
