@@ -18,6 +18,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddAjustesRemotos(args); // Antes de leer cualquier ajuste.
 var servicios = builder.Services;
 
 servicios.AddOptions<SsoOptions>().BindConfiguration("Sso").ValidateDataAnnotations().ValidateOnStart();
@@ -208,8 +209,11 @@ static Task RedirigirOEstado(Microsoft.AspNetCore.Authentication.RedirectContext
     return Task.CompletedTask;
 }
 
-static X509Certificate2 Cargar(CertificadoOptions? certificado, string nombre) => certificado is null
-    ? throw new InvalidOperationException($"Fuera de Development es obligatorio configurar Sso:{nombre}:Path (PFX).")
-    : X509CertificateLoader.LoadPkcs12FromFile(certificado.Path, certificado.Password);
+static X509Certificate2 Cargar(CertificadoOptions? certificado, string nombre) => certificado switch
+{
+    { Pfx.Length: > 0 } => X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(certificado.Pfx), certificado.Password),
+    { Path.Length: > 0 } => X509CertificateLoader.LoadPkcs12FromFile(certificado.Path, certificado.Password),
+    _ => throw new InvalidOperationException($"Fuera de Development es obligatorio configurar Sso:{nombre}:Pfx (base64) o Sso:{nombre}:Path.")
+};
 
 public partial class Program;
