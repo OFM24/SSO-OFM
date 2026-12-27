@@ -129,7 +129,8 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
             var (firma, cifrado) = (Certificado("firma", X509KeyUsageFlags.DigitalSignature), Certificado("cifrado", X509KeyUsageFlags.KeyEncipherment));
             WebApplicationFactory<Program> Produccion() => sso.WithWebHostBuilder(b => b.UseEnvironment("Production")
                 .UseSetting("Sso:CertificadoFirma:Path", firma).UseSetting("Sso:CertificadoCifrado:Path", cifrado)
-                .UseSetting("ConnectionStrings:Redis", $"127.0.0.1:{puerto}").UseSetting("Sso:PeticionesPorMinuto", "6"));
+                .UseSetting("ConnectionStrings:Redis", $"127.0.0.1:{puerto}").UseSetting("Sso:PeticionesPorMinuto", "6")
+                .UseSetting("Sso:Issuer", "https://sso.example.com/"));
 
             var nombre = await sso.RegistrarAsync();
             // Las claves previas son de instancias de desarrollo, que no las cifran.
@@ -147,7 +148,7 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
             // Un token emitido por A se valida en B.
             async Task<JsonElement> PostAsync(WebApplicationFactory<Program> app, string ruta, Dictionary<string, string> campos) =>
-                await (await SsoFactory.Navegador(app).PostAsync(ruta, new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
+                await (await SsoFactory.Navegador(app).PostAsync((app == b ? "https://interna" : "https://localhost") + ruta, new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
             var token = (await PostAsync(a, "/connect/token", new() { ["grant_type"] = "client_credentials", ["client_id"] = "servicio", ["client_secret"] = "secreto-de-prueba" }))
                 .GetProperty("access_token").GetString()!;
             Assert.True((await PostAsync(b, "/connect/introspect", new() { ["client_id"] = "api", ["client_secret"] = "secreto-api", ["token"] = token })).GetProperty("active").GetBoolean());
@@ -189,12 +190,13 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
             ["client_id"] = "app", ["username"] = nombre, ["password"] = SsoFactory.Password, ["otp"] = "otp-secreto",
             ["code_challenge"] = "reto-de-prueba-con-longitud-suficiente-0123456789", ["code_challenge_method"] = "S256"
         }));
-        app.Services.GetRequiredService<TracerProvider>().ForceFlush();
+        app.Dispose(); // Vacía los exportadores y deja de añadir a las listas.
 
-        var login = trazas.First(t => t.OperationName == "sso.login");
+        // Las trazas son de todo el proceso, incluidos otros tests en paralelo; los logs, solo de esta aplicación.
+        var acceso = logs.First(l => l.FormattedMessage?.StartsWith("Acceso Permitido") == true);
+        var login = trazas.First(t => t.OperationName == "sso.login" && t.TraceId == acceso.TraceId);
         Assert.Equal("Permitido", login.GetTagItem("sso.resultado"));
         Assert.Contains(trazas, t => t.Source.Name == "MySqlConnector" && t.TraceId == login.TraceId);
-        Assert.Contains(logs.ToArray(), l => l.FormattedMessage?.StartsWith("Acceso Permitido") == true && l.TraceId == login.TraceId);
 
         var todo = new StringBuilder();
         foreach (var t in trazas.ToArray()) todo.AppendLine(t.DisplayName + string.Join('|', t.TagObjects.Select(x => $"{x.Key}={x.Value}")));

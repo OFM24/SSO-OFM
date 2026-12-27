@@ -4,6 +4,8 @@ namespace Sso.Api;
 
 public class SsoOptions
 {
+    /// <summary>URL pública del SSO (claim "iss"). Sin ella se usa la de cada petición, y un token pedido por una URL no vale en otra.</summary>
+    public Uri? Issuer { get; set; }
     public bool AplicarMigraciones { get; set; }
     public bool PermitirRegistro { get; set; } = true;
     [Range(8, 128)] public int PasswordLongitudMinima { get; set; } = 12;

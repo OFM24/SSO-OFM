@@ -116,6 +116,7 @@ Los logs contienen IP e identificadores de usuario, que son datos personales: aj
 
 ## Producción
 
+- Define `Sso:Issuer` con la URL pública (`https://sso.tuempresa.com/`). Sin ella, el emisor de los tokens es la URL de cada petición, y una API que valide por una dirección interna los rechazaría.
 - Son obligatorios dos certificados PFX: `Sso:CertificadoFirma:Path` y `Sso:CertificadoCifrado:Path` (con `Password` si la tienen).
 - `Sso:AplicarMigraciones` está desactivado: aplica los scripts en el despliegue o actívalo.
 - Añade a `Sso:IpsConfianza` los servidores propios que llamen a `introspect` o hagan el login de muchos usuarios: si no, comparten el límite de una sola IP.
