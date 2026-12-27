@@ -1,20 +1,19 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.Options;
+using Sso.Application.Puertos;
 
-namespace Sso.Api.Servicios;
+namespace Sso.Api.Adaptadores;
 
 /// <summary>
 /// Consulta Have I Been Pwned con k-anonimato: solo se envían los 5 primeros caracteres del SHA-1,
 /// así que el servicio no puede saber qué contraseña se comprueba.
 /// </summary>
-public class PasswordsFiltradas(HttpClient http, IOptions<SsoOptions> opciones, ILogger<PasswordsFiltradas> log)
+public class PasswordsFiltradas(HttpClient http, ILogger<PasswordsFiltradas> log) : IPasswordsFiltradas
 {
     public const string Servidor = "api.pwnedpasswords.com";
 
     public async Task<bool> EstaFiltradaAsync(string password, CancellationToken ct = default)
     {
-        if (!opciones.Value.ComprobarPasswordsFiltradas) return false;
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(password)));
         try
         {
