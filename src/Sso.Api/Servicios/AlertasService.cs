@@ -1,5 +1,5 @@
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Microsoft.Extensions.Options;
 using Sso.Api.Proteccion;
 
@@ -10,13 +10,12 @@ public class AlertasService(ISeguridadRepository seguridad, DeteccionAtaques ata
 {
     public async Task CrearAsync(TipoAlerta tipo, Usuario? usuario, string? ip, string detalle, CancellationToken ct = default)
     {
-        if (detalle.Length > 500) detalle = detalle[..500];
-        seguridad.Agregar(new Alerta { Tipo = tipo, UsuarioGuid = usuario?.Guid, Ip = ip, Detalle = detalle, Fecha = DateTime.UtcNow });
+        seguridad.Agregar(new Alerta(tipo, usuario?.Guid, ip, detalle, DateTime.UtcNow));
         await seguridad.GuardarAsync(ct);
         Telemetria.Alertas.Add(1, new KeyValuePair<string, object?>("tipo", tipo.ToString()));
         log.LogWarning("Alerta de seguridad {Tipo}: usuario {UsuarioGuid}, IP {Ip}", tipo, usuario?.Guid, ip);
 
-        if ((usuario?.Email ?? opciones.Value.EmailAlertas) is { Length: > 0 } destino)
+        if ((usuario?.Email.Valor ?? opciones.Value.EmailAlertas) is { Length: > 0 } destino)
             correo.Encolar(new Mensaje(destino, "Aviso de seguridad de tu cuenta", $"""
                 {detalle}
 

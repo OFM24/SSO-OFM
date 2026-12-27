@@ -1,7 +1,6 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -21,15 +20,12 @@ public static class Sesion
     public const string ClaimSesion = "sid";
     public const string ClaimMfa = "sso_mfa";
 
-    public static string Huella(Guid sello) =>
-        Convert.ToHexStringLower(SHA256.HashData(sello.ToByteArray()))[..32];
-
     public static ClaimsPrincipal CrearPrincipal(Usuario usuario, SesionUsuario sesion)
     {
         var identidad = new ClaimsIdentity(
         [
             new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()),
-            new(ClaimTypes.Name, usuario.NombreUsuario),
+            new(ClaimTypes.Name, usuario.NombreUsuario.Valor),
             new(ClaimTypes.Role, usuario.Rol.Nombre),
             new(ClaimSello, usuario.SecurityStamp.ToString()),
             new(ClaimSesion, sesion.Guid.ToString())
@@ -62,7 +58,7 @@ public static class Sesion
 
     public static Task<SesionValida?> ObtenerSesionAsync(this CuentaService cuentas, ClaimsPrincipal? principal, CancellationToken ct = default) =>
         cuentas.ValidarSesionAsync(principal?.FindFirstValue(ClaimTypes.NameIdentifier), principal?.FindFirstValue(ClaimSello),
-            principal?.FindFirstValue(ClaimSesion), CuentaService.VigenciaWeb, ct);
+            principal?.FindFirstValue(ClaimSesion), SesionUsuario.VigenciaWeb, ct);
 
     /// <summary>Cierra la sesión actual y, con ella, los tokens que se emitieron a partir de ella.</summary>
     public static async Task CerrarAsync(this HttpContext http)

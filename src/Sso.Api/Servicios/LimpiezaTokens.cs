@@ -1,4 +1,4 @@
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain.Puertos;
 using OpenIddict.Abstractions;
 
 namespace Sso.Api.Servicios;

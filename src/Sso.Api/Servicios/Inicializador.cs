@@ -1,6 +1,6 @@
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Artifact.Sso.MySql.Migrations;
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain.Puertos;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;

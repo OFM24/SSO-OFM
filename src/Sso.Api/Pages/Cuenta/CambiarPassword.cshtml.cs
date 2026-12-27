@@ -16,7 +16,7 @@ public class CambiarPasswordModel(CuentaService cuentas) : PageModel
 
     public async Task OnPostAsync(CancellationToken ct)
     {
-        Error = await cuentas.CambiarPasswordAsync(Identificador ?? "", Actual ?? "", Nueva ?? "", Codigo, ContextoAcceso.Web(HttpContext), ct);
+        Error = await cuentas.CambiarPasswordAsync(Identificador ?? "", Actual ?? "", Nueva ?? "", Codigo, ContextoHttp.Web(HttpContext), ct);
         Cambiada = Error is null;
     }
 }

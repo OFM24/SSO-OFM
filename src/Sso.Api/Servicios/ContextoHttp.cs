@@ -1,10 +1,10 @@
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Sso.Api.Proteccion;
 
 namespace Sso.Api.Servicios;
 
-/// <summary>Desde dónde se accede.</summary>
-public record ContextoAcceso(TipoSesion Tipo, string? Cliente, string? Ip, string? Red, string? UserAgent, Guid? DispositivoId)
+/// <summary>Obtiene de la petición desde dónde se accede.</summary>
+public static class ContextoHttp
 {
     private const string Cookie = "__Host-sso-dispositivo";
 
@@ -26,14 +26,5 @@ public record ContextoAcceso(TipoSesion Tipo, string? Cliente, string? Ip, strin
         var agente = http.Request.Headers.UserAgent.ToString();
         var ip = http.Connection.RemoteIpAddress;
         return new(tipo, cliente, Redes.Texto(ip), Redes.Habitual(ip), agente.Length > 255 ? agente[..255] : agente, dispositivo);
-    }
-
-    public static string DescribirDispositivo(string? agente)
-    {
-        if (string.IsNullOrEmpty(agente)) return "Dispositivo desconocido";
-        string? Primero(params (string Marca, string Nombre)[] opciones) => opciones.FirstOrDefault(o => agente.Contains(o.Marca, StringComparison.OrdinalIgnoreCase)).Nombre;
-        var navegador = Primero(("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari")) ?? "Aplicación";
-        var sistema = Primero(("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"), ("Mac OS", "macOS"), ("Linux", "Linux"));
-        return sistema is null ? navegador : $"{navegador} en {sistema}";
     }
 }

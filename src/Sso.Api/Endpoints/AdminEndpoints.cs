@@ -1,6 +1,6 @@
 using System.Security.Claims;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Sso.Api.Servicios;
 
 namespace Sso.Api.Endpoints;
@@ -21,21 +21,17 @@ public static class AdminEndpoints
 
         Mapear(grupo, "verificar", (u, _) =>
         {
-            u.Verificado = true;
-            u.Objeto.Validated = true;
+            u.Verificar();
             return Task.CompletedTask;
         });
         Mapear(grupo, "bloquear", (u, s) =>
         {
-            u.Blocked = true;
-            u.InvalidarSesiones();
+            u.Bloquear();
             return s.GetRequiredService<ISeguridadRepository>().CerrarSesionesAsync(u.Guid);
         });
         Mapear(grupo, "desbloquear", (u, _) =>
         {
-            u.Blocked = false;
-            u.BloqueadoHasta = null;
-            u.IntentosFallidos = 0;
+            u.Desbloquear();
             return Task.CompletedTask;
         });
         // Para quien pierde el móvil y los códigos de recuperación.

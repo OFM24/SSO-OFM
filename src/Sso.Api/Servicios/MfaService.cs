@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
-using Artifact.Sso.MySql.Security;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace Sso.Api.Servicios;
@@ -20,7 +19,7 @@ public class MfaService(ISeguridadRepository seguridad, IDataProtectionProvider 
         if (usuario.MfaActivo) throw new InvalidOperationException("El usuario ya tiene MFA activo.");
         if (Descifrar(usuario) is { } existente) return existente;
         var secreto = Totp.NuevoSecreto();
-        usuario.TotpSecreto = Convert.ToBase64String(Protector(usuario).Protect(secreto));
+        usuario.PrepararMfa(Convert.ToBase64String(Protector(usuario).Protect(secreto)));
         await seguridad.GuardarAsync(ct);
         return secreto;
     }
@@ -29,22 +28,21 @@ public class MfaService(ISeguridadRepository seguridad, IDataProtectionProvider 
     public async Task<IReadOnlyList<string>?> ActivarAsync(Usuario usuario, string codigo, CancellationToken ct = default)
     {
         if (usuario.MfaActivo || !await ValidarTotpAsync(usuario, Normalizar(codigo), ct)) return null;
-        usuario.TotpActivadoEn = DateTime.UtcNow;
+        usuario.ActivarMfa(DateTime.UtcNow);
         return await RegenerarCodigosAsync(usuario, ct);
     }
 
     public async Task<IReadOnlyList<string>> RegenerarCodigosAsync(Usuario usuario, CancellationToken ct = default)
     {
         var codigos = Enumerable.Range(0, CodigosRecuperacion).Select(_ => Totp.Base32(RandomNumberGenerator.GetBytes(10))).ToList();
-        await seguridad.ReemplazarCodigosAsync(usuario.Guid, codigos.Select(ApiSecretService.Hash), ct);
+        await seguridad.ReemplazarCodigosAsync(usuario.Guid, codigos.Select(Secretos.Hash), ct);
         await seguridad.GuardarAsync(ct);
         return codigos.Select(c => string.Join('-', c.Chunk(4).Select(p => new string(p)))).ToList();
     }
 
     public async Task DesactivarAsync(Usuario usuario, CancellationToken ct = default)
     {
-        usuario.TotpSecreto = null;
-        usuario.TotpActivadoEn = null;
+        usuario.DesactivarMfa();
         await seguridad.ReemplazarCodigosAsync(usuario.Guid, [], ct);
         await seguridad.GuardarAsync(ct);
     }
@@ -55,7 +53,7 @@ public class MfaService(ISeguridadRepository seguridad, IDataProtectionProvider 
         if (!usuario.MfaActivo || codigo is null || codigo.Length > 40) return false;
         codigo = Normalizar(codigo);
         return codigo.Length == 16
-            ? await seguridad.ConsumirCodigoRecuperacionAsync(usuario.Guid, ApiSecretService.Hash(codigo), ct)
+            ? await seguridad.ConsumirCodigoRecuperacionAsync(usuario.Guid, Secretos.Hash(codigo), ct)
             : await ValidarTotpAsync(usuario, codigo, ct);
     }
 

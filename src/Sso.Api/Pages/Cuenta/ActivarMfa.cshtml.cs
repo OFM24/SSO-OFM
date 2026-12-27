@@ -1,6 +1,5 @@
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
-using Artifact.Sso.MySql.Security;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using QRCoder;
@@ -33,7 +32,7 @@ public class ActivarMfaModel(CuentaService cuentas, MfaService mfa, AlertasServi
     {
         var (usuario, sesion) = await ObtenerAsync(ct);
         if (usuario is null || usuario.MfaActivo) return RedirectToPage("Login", new { ReturnUrl });
-        var contexto = ContextoAcceso.Web(HttpContext);
+        var contexto = ContextoHttp.Web(HttpContext);
 
         // Con la sesión ya abierta se pide la contraseña: quien use un equipo ajeno no debe poder adueñarse de la cuenta.
         if (sesion is not null) Error = await cuentas.ConfirmarIdentidadAsync(usuario, Password ?? "", null, contexto, ct);
@@ -60,7 +59,7 @@ public class ActivarMfaModel(CuentaService cuentas, MfaService mfa, AlertasServi
     {
         PedirPassword = sesion is not null;
         Clave = Totp.Base32(await mfa.ObtenerPendienteAsync(usuario, ct));
-        var uri = $"otpauth://totp/SSO:{Uri.EscapeDataString(usuario.NombreUsuario)}?secret={Clave}&issuer=SSO&algorithm=SHA1&digits=6&period=30";
+        var uri = $"otpauth://totp/SSO:{Uri.EscapeDataString(usuario.NombreUsuario.Valor)}?secret={Clave}&issuer=SSO&algorithm=SHA1&digits=6&period=30";
         using var datos = QRCodeGenerator.GenerateQrCode(uri, QRCodeGenerator.ECCLevel.M);
         Qr = new SvgQRCode(datos).GetGraphic(4);
         Response.Headers.CacheControl = "no-store";
