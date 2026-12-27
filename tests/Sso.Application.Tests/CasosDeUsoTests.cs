@@ -166,7 +166,7 @@ public class CasosDeUsoTests
     }
 
     [Fact]
-    public async Task Un_token_de_larga_duracion_caduca_a_los_seis_meses_y_hay_un_maximo_por_usuario()
+    public async Task Un_token_de_larga_duracion_caduca_a_los_dos_anos_y_hay_un_maximo_por_usuario()
     {
         var usuario = await CrearAsync();
         var (secreto, _) = await ActivarMfaAsync(usuario);
@@ -174,7 +174,7 @@ public class CasosDeUsoTests
         async Task<(string? Error, string? Valor)> PedirAsync()
         {
             _reloj.Momento += TimeSpan.FromMinutes(1); // Cada código sirve una sola vez.
-            return await tokens.CrearAsync(usuario, "copias", "api", 6, Password, Codigo(secreto), Casa);
+            return await tokens.CrearAsync(usuario, "copias", "api", 24, Password, Codigo(secreto), Casa);
         }
         var (error, valor) = await PedirAsync();
         Assert.Null(error);
@@ -182,9 +182,9 @@ public class CasosDeUsoTests
         for (var i = 1; i < TokenLargaDuracion.MaximoPorUsuario; i++) Assert.Null((await PedirAsync()).Error);
         Assert.Contains("más de 10", (await PedirAsync()).Error);
 
-        _reloj.Momento = emitido.AddMonths(6).AddSeconds(-1);
+        _reloj.Momento = emitido.AddYears(2).AddSeconds(-1);
         Assert.NotNull(await tokens.ValidarAsync(valor!)); // Aunque la contraseña caducó a los 90 días.
-        _reloj.Momento = emitido.AddMonths(6);
+        _reloj.Momento = emitido.AddYears(2);
         Assert.Null(await tokens.ValidarAsync(valor!));
     }
 }

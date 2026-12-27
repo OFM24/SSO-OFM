@@ -2,7 +2,7 @@
 @using Sso.Domain
 @model TokensModel
 @{ ViewData["Title"] = "Tokens de larga duración"; }
-<p>Permiten que un script o una integración llame a una API en tu nombre durante un máximo de @TokenLargaDuracion.MesesMaximo meses. Trátalos como una contraseña.</p>
+<p>Permiten que un script o una integración llame a una API en tu nombre durante un máximo de @(TokenLargaDuracion.MesesMaximo / 12) años. Trátalos como una contraseña y elige la duración más corta que te sirva.</p>
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
 @if (Model.Valor is not null)
 {
@@ -32,6 +32,8 @@ else
                 <option value="1">1 mes</option>
                 <option value="3">3 meses</option>
                 <option value="6">6 meses</option>
+                <option value="12">1 año</option>
+                <option value="24">2 años</option>
             </select>
         </label>
         <label>Contraseña actual <input name="Password" type="password" autocomplete="current-password" required /></label>

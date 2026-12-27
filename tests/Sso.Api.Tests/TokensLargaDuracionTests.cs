@@ -20,7 +20,7 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
     private static async Task<string> EnviarAsync(HttpClient web, string accion, Dictionary<string, string> campos) =>
         await (await web.PostAsync("/Cuenta/Tokens?handler=" + accion, await web.FormularioAsync("/Cuenta/Tokens", campos))).TextoAsync();
 
-    private static Task<string> PedirAsync(HttpClient web, string codigo, string api = "api", string meses = "6", string password = SsoFactory.Password, string nombre = "copias") =>
+    private static Task<string> PedirAsync(HttpClient web, string codigo, string api = "api", string meses = "24", string password = SsoFactory.Password, string nombre = "copias") =>
         EnviarAsync(web, "Crear", new() { ["Nombre"] = nombre, ["Api"] = api, ["Meses"] = meses, ["Password"] = password, ["Codigo"] = codigo });
 
     private static string Valor(string html) => Regex.Match(html, "id=\"token\">([^<]+)").Groups[1].Value;
@@ -34,7 +34,7 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
     private async Task<bool> ActivoAsync(string token) => (await IntrospeccionAsync(token)).GetProperty("active").GetBoolean();
 
     [Fact]
-    public async Task Dura_seis_meses_solo_vale_para_su_API_y_se_guarda_como_hash()
+    public async Task Dura_dos_anos_solo_vale_para_su_API_y_se_guarda_como_hash()
     {
         var (nombre, web, codigos) = await UsuarioAsync();
         var token = Valor(await PedirAsync(web, codigos.Dequeue()));
@@ -46,7 +46,7 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         Assert.Equal(nombre, datos.GetProperty("name").GetString());
         Assert.Equal("Usuario", datos.GetProperty("role").GetString());
         Assert.True(datos.GetProperty("token_larga_duracion").GetBoolean());
-        Assert.Equal(DateTime.UtcNow.AddMonths(6), DateTimeOffset.FromUnixTimeSeconds(datos.GetProperty("exp").GetInt64()).UtcDateTime, TimeSpan.FromMinutes(1));
+        Assert.Equal(DateTime.UtcNow.AddYears(2), DateTimeOffset.FromUnixTimeSeconds(datos.GetProperty("exp").GetInt64()).UtcDateTime, TimeSpan.FromMinutes(1));
 
         Assert.False((await IntrospeccionAsync(token, "otra-api", "secreto-otra")).GetProperty("active").GetBoolean());
         Assert.Equal("invalid_client", (await IntrospeccionAsync(token, secreto: "malo")).GetProperty("error").GetString());
@@ -67,12 +67,12 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         await sinMfa.LoginAsync(await sso.RegistrarAsync(), SsoFactory.Password);
         Assert.DoesNotContain("name=\"Meses\"", await sinMfa.GetStringAsync("/Cuenta/Tokens"));
         // Aunque se envíe el formulario a mano.
-        var forzado = await sinMfa.FormularioAsync("/", new() { ["Nombre"] = "x", ["Api"] = "api", ["Meses"] = "6", ["Password"] = SsoFactory.Password });
+        var forzado = await sinMfa.FormularioAsync("/", new() { ["Nombre"] = "x", ["Api"] = "api", ["Meses"] = "24", ["Password"] = SsoFactory.Password });
         Assert.Contains("Activa la verificación", await (await sinMfa.PostAsync("/Cuenta/Tokens?handler=Crear", forzado)).TextoAsync());
 
         var (_, web, codigos) = await UsuarioAsync();
         Assert.Contains("Elige una API", await PedirAsync(web, codigos.Peek(), api: "web")); // Existe, pero no es una API.
-        Assert.Contains("La duración debe", await PedirAsync(web, codigos.Peek(), meses: "7"));
+        Assert.Contains("La duración debe", await PedirAsync(web, codigos.Peek(), meses: "25"));
         Assert.Contains("El nombre del token", await PedirAsync(web, codigos.Peek(), nombre: " "));
         Assert.Contains("Credenciales no válidas", await PedirAsync(web, codigos.Peek(), password: "incorrecta"));
         Assert.Contains("no es válido", await PedirAsync(web, "abcdef"));

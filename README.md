@@ -99,9 +99,9 @@ Cada token queda registrado en `OpenIddictTokens` (usuario, cliente, estado y fe
 
 ## Tokens de larga duración
 
-Para scripts e integraciones que no pueden repetir el login. El usuario los crea en `/Cuenta/Tokens`: elige nombre, API y duración (1, 3 o 6 meses) y confirma con su contraseña y su segundo factor. El valor se muestra una sola vez.
+Para scripts e integraciones que no pueden repetir el login. El usuario los crea en `/Cuenta/Tokens`: elige nombre, API y duración (1, 3 o 6 meses, 1 año o 2 años) y confirma con su contraseña y su segundo factor. El valor se muestra una sola vez.
 
-- **No son JWT**, sino valores aleatorios de 384 bits (`ssolt_...`) de los que solo se guarda el hash. Un JWT de 6 meses seguiría valiendo tras revocarlo en cualquier API que lo validase por su cuenta.
+- **No son JWT**, sino valores aleatorios de 384 bits (`ssolt_...`) de los que solo se guarda el hash. Un JWT de 2 años seguiría valiendo tras revocarlo en cualquier API que lo validase por su cuenta.
 - **La API los valida en `/connect/introspect`**, igual que los demás. No sirven en otros endpoints ni en otra API. La respuesta incluye `token_larga_duracion`, para poder negarles operaciones delicadas.
 - **Dejan de valer** al caducar, al revocarlos, o si un administrador bloquea la cuenta o restablece su segundo factor. En los dos últimos casos se revocan: no reviven al desbloquear.
 - **Siguen valiendo** al cambiar o caducar la contraseña y al cerrar sesiones; el aviso de cambio de contraseña recuerda cuántos quedan activos.
