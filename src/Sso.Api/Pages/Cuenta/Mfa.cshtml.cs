@@ -16,7 +16,7 @@ public class MfaModel(CuentaService cuentas) : PageModel
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if (await HttpContext.ObtenerPendienteAsync() is not { MfaActivo: true } usuario) return RedirectToPage("Login", new { ReturnUrl });
-        var (estado, _, sesion) = await cuentas.LoginMfaAsync(usuario, Codigo ?? "", ContextoAcceso.Web(HttpContext), ct);
+        var (estado, _, sesion) = await cuentas.LoginMfaAsync(usuario, Codigo ?? "", ContextoHttp.Web(HttpContext), ct);
         if (sesion is null)
         {
             Error = CuentaService.MensajeDe(estado);

@@ -1,5 +1,5 @@
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -41,7 +41,7 @@ public class SeguridadModel(CuentaService cuentas, MfaService mfa, AlertasServic
         Usuario = valida.Usuario;
         if (cambio is not null && Usuario.MfaActivo)
         {
-            var contexto = ContextoAcceso.Web(HttpContext);
+            var contexto = ContextoHttp.Web(HttpContext);
             Error = await cuentas.ConfirmarIdentidadAsync(Usuario, Password ?? "", Codigo, contexto, ct);
             if (Error is null && await cambio() is { } detalle)
                 await alertas.CrearAsync(TipoAlerta.MfaModificado, Usuario, contexto.Ip, detalle, ct);

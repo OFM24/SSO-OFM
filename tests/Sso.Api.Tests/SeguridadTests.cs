@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Sso.Api.Tests;

@@ -1,8 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Artifact.Sso.MySql.Context;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Security;
+using Sso.Domain;
 using Artifact.Sso.MySql.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -102,13 +101,15 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task ModificarAsync(string nombre, System.Linq.Expressions.Expression<Func<Microsoft.EntityFrameworkCore.Query.SetPropertyCalls<Usuario>, Microsoft.EntityFrameworkCore.Query.SetPropertyCalls<Usuario>>> cambio)
     {
         await using var db = CrearContexto();
-        Assert.Equal(1, await db.Usuarios.Where(u => u.NombreUsuario == nombre).ExecuteUpdateAsync(cambio));
+        var valor = NombreUsuario.Restaurar(nombre);
+        Assert.Equal(1, await db.Usuarios.Where(u => u.NombreUsuario == valor).ExecuteUpdateAsync(cambio));
     }
 
     public async Task<Usuario> LeerAsync(string nombre)
     {
         await using var db = CrearContexto();
-        return await db.Usuarios.Include(u => u.Objeto).SingleAsync(u => u.NombreUsuario == nombre);
+        var valor = NombreUsuario.Restaurar(nombre);
+        return await db.Usuarios.Include(u => u.Objeto).SingleAsync(u => u.NombreUsuario == valor);
     }
 }
 

@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -63,7 +63,7 @@ public static class ConnectEndpoints
             return Rechazar(Errors.InvalidRequest, "The username and password parameters are required.");
 
         var (estado, usuario, sesion) = await cuentas.LoginAsync(peticion.Username, peticion.Password,
-            ContextoAcceso.Aplicacion(http, peticion.ClientId!), AuthorizeChallenge.CodigoMfa(http), http.RequestAborted);
+            ContextoHttp.Aplicacion(http, peticion.ClientId!), AuthorizeChallenge.CodigoMfa(http), http.RequestAborted);
         // OAuth exige ASCII en error_description. El estado de la cuenta solo llega aquí si la contraseña era correcta.
         return estado switch
         {
@@ -91,7 +91,7 @@ public static class ConnectEndpoints
         // Authorization code o refresh token: se relee el usuario para aplicar bloqueos y cambios recientes.
         var previo = (await http.AuthenticateAsync(Servidor)).Principal;
         var valida = await cuentas.ValidarSesionAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), previo?.GetClaim(Sesion.ClaimSesion),
-            previo?.HasScope(Scopes.OfflineAccess) == true ? CuentaService.VigenciaTokens : null, http.RequestAborted);
+            previo?.HasScope(Scopes.OfflineAccess) == true ? SesionUsuario.VigenciaTokens : null, http.RequestAborted);
         return valida is null
             ? Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.")
             : Results.SignIn(CrearPrincipal(valida, previo!.GetScopes(), Audiencias(peticion, opciones)), authenticationScheme: Servidor);
@@ -113,13 +113,13 @@ public static class ConnectEndpoints
         var usuario = valida.Usuario;
         var identidad = NuevaIdentidad();
         identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())
-            .SetClaim(Claims.Name, usuario.NombreUsuario)
-            .SetClaim(Claims.Email, usuario.Email)
+            .SetClaim(Claims.Name, usuario.NombreUsuario.Valor)
+            .SetClaim(Claims.Email, usuario.Email.Valor)
             .SetClaim(Claims.Role, usuario.Rol.Nombre)
             .SetClaim("empresa", usuario.Objeto.Empresa)
             .SetClaim(Sesion.ClaimSello, usuario.SecurityStamp.ToString())
             .SetClaim(Sesion.ClaimSesion, valida.Sesion.Guid.ToString())
-            .SetClaim(Sesion.ClaimHuella, Sesion.Huella(usuario.SecurityStamp));
+            .SetClaim(Sesion.ClaimHuella, Usuario.Huella(usuario.SecurityStamp));
         identidad.SetScopes(scopes).SetResources(audiencias);
         identidad.SetDestinations(claim => claim.Type switch
         {

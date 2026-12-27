@@ -1,4 +1,4 @@
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sso.Api.Servicios;
@@ -14,7 +14,7 @@ public class LoginModel(CuentaService cuentas) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var (estado, usuario, sesion) = await cuentas.LoginAsync(Identificador ?? "", Password ?? "", ContextoAcceso.Web(HttpContext), ct: ct);
+        var (estado, usuario, sesion) = await cuentas.LoginAsync(Identificador ?? "", Password ?? "", ContextoHttp.Web(HttpContext), ct: ct);
         switch (estado)
         {
             case ResultadoAcceso.Permitido:

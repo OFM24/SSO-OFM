@@ -1,10 +1,7 @@
-using System.Text.RegularExpressions;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
-using Artifact.Sso.MySql.Security;
-using Microsoft.EntityFrameworkCore;
+using Sso.Domain;
+using Sso.Domain.Puertos;
 using Microsoft.Extensions.Options;
-using MySqlConnector;
+using Sso.Api.Adaptadores;
 
 namespace Sso.Api.Servicios;
 
@@ -14,11 +11,9 @@ public record ResultadoLogin(ResultadoAcceso Estado, Usuario? Usuario, SesionUsu
 
 public record SesionValida(Usuario Usuario, SesionUsuario Sesion);
 
-public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadRepository seguridad, PasswordService passwords, MfaService mfa,
+public class CuentaService(IUsuarioRepository usuarios, ISeguridadRepository seguridad, HasherPassword passwords, MfaService mfa,
     PasswordsFiltradas filtradas, AlertasService alertas, IOptions<SsoOptions> opciones, ILogger<CuentaService> log)
 {
-    public static readonly TimeSpan VigenciaWeb = TimeSpan.FromHours(8);
-    public static readonly TimeSpan VigenciaTokens = TimeSpan.FromDays(14);
     private const int PasswordLongitudMaxima = 128;
     private readonly SsoOptions _opciones = opciones.Value;
 
@@ -62,16 +57,8 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
     {
         var (hayAnteriores, conocido) = await seguridad.ComprobarOrigenAsync(usuario.Guid, contexto.DispositivoId, contexto.Red, ct);
         var ahora = DateTime.UtcNow;
-        usuario.LastLogin = ahora;
-        // Solo aquí: si se hiciera al acertar la contraseña, permitiría probar códigos MFA sin límite.
-        usuario.IntentosFallidos = 0;
-        usuario.BloqueadoHasta = null;
-        var sesion = new SesionUsuario
-        {
-            UsuarioGuid = usuario.Guid, Tipo = contexto.Tipo, Cliente = contexto.Cliente, DispositivoId = contexto.DispositivoId,
-            Ip = contexto.Ip, Red = contexto.Red, UserAgent = contexto.UserAgent, Mfa = conMfa, FechaCreado = ahora, UltimoUso = ahora,
-            Expira = ahora + (contexto.Tipo == TipoSesion.Web ? VigenciaWeb : VigenciaTokens)
-        };
+        usuario.RegistrarAcceso(ahora);
+        var sesion = SesionUsuario.Abrir(usuario.Guid, contexto, conMfa, ahora);
         seguridad.Agregar(sesion);
         await RegistrarAccesoAsync(ResultadoAcceso.Permitido, usuario, contexto, ct);
         if (hayAnteriores && !conocido)
@@ -101,32 +88,20 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
     public async Task<string?> RegistrarAsync(string nombreUsuario, string email, string password, string empresa,
         int rolId = Rol.UsuarioId, bool verificado = false, CancellationToken ct = default)
     {
-        nombreUsuario = nombreUsuario.Trim();
-        email = email.Trim().ToLowerInvariant();
-        empresa = empresa.Trim();
-        if (!NombreValido().IsMatch(nombreUsuario))
-            return "El nombre de usuario debe tener entre 3 y 64 caracteres: letras sin acento, números, punto, guion o guion bajo.";
-        if (email.Length > 254 || !EmailValido().IsMatch(email)) return "El email no es válido.";
-        if (empresa.Length is 0 or > 150) return "La empresa es obligatoria (máximo 150 caracteres).";
-        if (await ValidarPasswordAsync(password, nombreUsuario, email, ct) is { } error) return error;
-
-        const string duplicado = "El nombre de usuario o el email no están disponibles.";
-        if (await usuarios.ExisteAsync(nombreUsuario, email, ct)) return duplicado;
-
-        var usuario = new Usuario
-        {
-            NombreUsuario = nombreUsuario, Email = email, RolId = rolId, Verificado = verificado,
-            Objeto = new Objeto { Tipo = TipoObjeto.Usuario, Empresa = empresa, Sistema = "SSO", Validated = verificado }
-        };
-        usuario.EstablecerPassword(passwords.Hash(password), DateTime.UtcNow, TimeSpan.FromDays(_opciones.PasswordVigenciaDias));
-        usuarios.Agregar(usuario);
+        Usuario usuario;
         try
         {
-            await usuarios.GuardarAsync(ct);
+            usuario = Usuario.Registrar(NombreUsuario.Crear(nombreUsuario), Email.Crear(email), empresa, rolId);
+            if (verificado) usuario.Verificar();
+            if (await ValidarPasswordAsync(password, usuario, ct) is { } error) return error;
+            if (await usuarios.ExisteAsync(usuario.NombreUsuario, usuario.Email, ct)) throw new UsuarioDuplicadoException();
+            usuario.EstablecerPassword(passwords.Hash(password), DateTime.UtcNow, TimeSpan.FromDays(_opciones.PasswordVigenciaDias));
+            usuarios.Agregar(usuario);
+            await usuarios.GuardarAsync(ct); // También falla si otra petición registró los mismos datos a la vez.
         }
-        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry })
+        catch (DominioException ex)
         {
-            return duplicado; // Otra petición registró los mismos datos a la vez.
+            return ex.Message;
         }
         log.LogInformation("Usuario {UsuarioGuid} registrado", usuario.Guid);
         return null;
@@ -143,15 +118,14 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
             return MensajeDe(estado);
         }
         // Antes que el segundo factor, para no gastar un código si la contraseña nueva no sirve.
-        if (await ValidarPasswordAsync(nueva, usuario!.NombreUsuario, usuario.Email, ct) is { } error) return error;
-        var anteriores = await usuarios.UltimosPasswordHashAsync(usuario.Guid, _opciones.PasswordHistorico, ct);
+        if (await ValidarPasswordAsync(nueva, usuario!, ct) is { } error) return error;
+        var anteriores = await usuarios.UltimosPasswordHashAsync(usuario!.Guid, _opciones.PasswordHistorico, ct);
         if (anteriores.Prepend(usuario.PasswordHash).Any(h => passwords.Verificar(h, nueva)))
             return "La contraseña nueva no puede ser igual a una reciente.";
         if (await ExigirMfaAsync(usuario, codigoMfa, contexto, ct) is { } errorMfa) return errorMfa;
 
         usuarios.AgregarHistorico(usuario);
         usuario.EstablecerPassword(passwords.Hash(nueva), DateTime.UtcNow, TimeSpan.FromDays(_opciones.PasswordVigenciaDias));
-        usuario.IntentosFallidos = 0;
         await usuarios.GuardarAsync(ct);
         await seguridad.CerrarSesionesAsync(usuario.Guid, ct: ct);
         await alertas.CrearAsync(TipoAlerta.PasswordCambiada, usuario, contexto.Ip, "Se ha cambiado la contraseña y se han cerrado todas las sesiones.", ct);
@@ -161,7 +135,7 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
     /// <summary>Pide de nuevo contraseña y segundo factor antes de una operación sensible. Devuelve un error, o null.</summary>
     public async Task<string?> ConfirmarIdentidadAsync(Usuario usuario, string password, string? codigoMfa, ContextoAcceso contexto, CancellationToken ct = default)
     {
-        var (estado, _) = await VerificarCredencialesAsync(usuario.NombreUsuario, password, contexto.Ip, ct);
+        var (estado, _) = await VerificarCredencialesAsync(usuario.NombreUsuario.Valor, password, contexto.Ip, ct);
         if (estado == ResultadoAcceso.Permitido) return await ExigirMfaAsync(usuario, codigoMfa, contexto, ct);
         await RegistrarAccesoAsync(estado, usuario, contexto, ct);
         return MensajeDe(estado);
@@ -180,7 +154,7 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
     public async Task<string?> RotarApiSecretAsync(Guid guid, CancellationToken ct = default)
     {
         if (await usuarios.ObtenerAsync(guid, ct) is not { } usuario) return null;
-        var secreto = ApiSecretService.Rotar(usuario, DateTime.UtcNow.AddDays(_opciones.ApiSecretVigenciaDias));
+        var secreto = usuario.RotarApiSecret(DateTime.UtcNow.AddDays(_opciones.ApiSecretVigenciaDias));
         await usuarios.GuardarAsync(ct);
         log.LogInformation("API secret renovado: usuario {UsuarioGuid}", guid);
         return secreto;
@@ -189,14 +163,14 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
     /// <summary>Sesión emitida antes, o null si ya no es válida.</summary>
     /// <param name="ampliar">Prolonga la sesión este tiempo desde ahora.</param>
     public Task<SesionValida?> ValidarSesionAsync(string? guid, string? sello, string? sesion, TimeSpan? ampliar = null, CancellationToken ct = default) =>
-        ValidarHuellaAsync(guid, Guid.TryParse(sello, out var valor) ? Servicios.Sesion.Huella(valor) : null, sesion, ampliar, ct);
+        ValidarHuellaAsync(guid, Guid.TryParse(sello, out var valor) ? Usuario.Huella(valor) : null, sesion, ampliar, ct);
 
     /// <summary>Igual que <see cref="ValidarSesionAsync"/>, a partir de la huella que lleva el access token.</summary>
     public async Task<SesionValida?> ValidarHuellaAsync(string? guid, string? huella, string? sesion, TimeSpan? ampliar = null, CancellationToken ct = default)
     {
         if (huella is null || !Guid.TryParse(guid, out var id) || !Guid.TryParse(sesion, out var idSesion)) return null;
         var usuario = await usuarios.ObtenerAsync(id, ct);
-        if (usuario is null || Servicios.Sesion.Huella(usuario.SecurityStamp) != huella) return null;
+        if (usuario is null || Usuario.Huella(usuario.SecurityStamp) != huella) return null;
         // El bloqueo temporal frena intentos de login; no debe permitir que un tercero cierre sesiones ajenas.
         if (usuario.ComprobarAcceso(DateTime.UtcNow) is not (ResultadoAcceso.Permitido or ResultadoAcceso.BloqueoTemporal)) return null;
         if (await seguridad.ObtenerSesionAsync(idSesion, id, ct) is not { } abierta) return null;
@@ -242,19 +216,13 @@ public partial class CuentaService(IUsuarioRepository usuarios, ISeguridadReposi
         await alertas.RegistrarFalloAsync(ct);
     }
 
-    private async Task<string?> ValidarPasswordAsync(string password, string nombreUsuario, string email, CancellationToken ct)
+    private async Task<string?> ValidarPasswordAsync(string password, Usuario usuario, CancellationToken ct)
     {
         if (password.Length < _opciones.PasswordLongitudMinima || password.Length > PasswordLongitudMaxima)
             return $"La contraseña debe tener entre {_opciones.PasswordLongitudMinima} y {PasswordLongitudMaxima} caracteres.";
-        if (password.Contains(nombreUsuario, StringComparison.OrdinalIgnoreCase) || password.Contains(email, StringComparison.OrdinalIgnoreCase))
+        if (password.Contains(usuario.NombreUsuario.Valor, StringComparison.OrdinalIgnoreCase) || password.Contains(usuario.Email.Valor, StringComparison.OrdinalIgnoreCase))
             return "La contraseña no puede contener el nombre de usuario ni el email.";
         return await filtradas.EstaFiltradaAsync(password, ct)
             ? "Esta contraseña aparece en filtraciones conocidas. Elige otra." : null;
     }
-
-    [GeneratedRegex(@"\A[A-Za-z0-9._-]{3,64}\z")]
-    private static partial Regex NombreValido();
-
-    [GeneratedRegex(@"\A[^@\s]+@[^@\s]+\.[^@\s]+\z")]
-    private static partial Regex EmailValido();
 }

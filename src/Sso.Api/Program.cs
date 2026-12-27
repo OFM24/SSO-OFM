@@ -1,11 +1,12 @@
 using System.Security.Cryptography.X509Certificates;
 using Artifact.Sso.MySql;
 using Artifact.Sso.MySql.Context;
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Sso.Api;
+using Sso.Api.Adaptadores;
 using Sso.Api.Endpoints;
 using Sso.Api.Proteccion;
 using Sso.Api.Servicios;
@@ -28,6 +29,7 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 
 servicios.AddSsoMySql(builder.Configuration);
+servicios.AddSingleton<HasherPassword>();
 servicios.AddScoped<CuentaService>();
 servicios.AddScoped<MfaService>();
 servicios.AddScoped<AlertasService>();
@@ -85,7 +87,7 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
     o.Cookie.SameSite = SameSiteMode.Lax;
     o.LoginPath = "/Cuenta/Login";
     o.AccessDeniedPath = "/Cuenta/Login";
-    o.ExpireTimeSpan = CuentaService.VigenciaWeb;
+    o.ExpireTimeSpan = SesionUsuario.VigenciaWeb;
     o.Events = new CookieAuthenticationEvents
     {
         OnValidatePrincipal = Sesion.ValidarCookieAsync,
