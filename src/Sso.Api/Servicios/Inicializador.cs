@@ -16,10 +16,15 @@ public static class Inicializador
         var servicios = ambito.ServiceProvider;
         var opciones = servicios.GetRequiredService<IOptions<SsoOptions>>().Value;
 
-        if (opciones.AplicarMigraciones) servicios.GetRequiredService<DataBaseInitializer>().Aplicar();
-        await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
-        foreach (var cliente in opciones.Clientes)
-            await GuardarClienteAsync(servicios.GetRequiredService<IOpenIddictApplicationManager>(), cliente);
+        var bd = servicios.GetRequiredService<DataBaseInitializer>();
+        // Si arrancan varias instancias a la vez, lo hace una y las demás esperan.
+        await bd.EnExclusivaAsync(async () =>
+        {
+            if (opciones.AplicarMigraciones) bd.Aplicar();
+            await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
+            foreach (var cliente in opciones.Clientes)
+                await GuardarClienteAsync(servicios.GetRequiredService<IOpenIddictApplicationManager>(), cliente);
+        });
     }
 
     private static async Task CrearAdministradorAsync(IServiceProvider servicios, IConfiguration cfg, ILogger log)
@@ -40,6 +45,8 @@ public static class Inicializador
     private static async Task GuardarClienteAsync(IOpenIddictApplicationManager manager, ClienteOptions cliente)
     {
         var confidencial = !string.IsNullOrEmpty(cliente.ClientSecret);
+        if (cliente.Introspeccion && !confidencial)
+            throw new InvalidOperationException($"El cliente '{cliente.ClientId}' necesita ClientSecret para usar la introspección.");
         var descriptor = new OpenIddictApplicationDescriptor
         {
             ClientId = cliente.ClientId,
@@ -47,9 +54,9 @@ public static class Inicializador
             ClientType = confidencial ? ClientTypes.Confidential : ClientTypes.Public,
             ConsentType = ConsentTypes.Implicit,
             DisplayName = cliente.Nombre ?? cliente.ClientId,
-            Permissions = { Permissions.Endpoints.Token }
+            Permissions = { Permissions.Endpoints.Token, Permissions.Endpoints.Revocation }
         };
-        if (cliente.RedirectUris.Count > 0)
+        if (cliente.RedirectUris.Count > 0 || cliente.PrimeraParte)
         {
             descriptor.Permissions.UnionWith([
                 Permissions.Endpoints.Authorization, Permissions.Endpoints.EndSession,
@@ -58,6 +65,8 @@ public static class Inicializador
             ]);
             descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         }
+        if (cliente.Introspeccion) descriptor.Permissions.Add(Permissions.Endpoints.Introspection);
+        if (cliente.PrimeraParte) descriptor.Permissions.Add(AuthorizeChallenge.Permiso);
         if (confidencial) descriptor.Permissions.Add(Permissions.GrantTypes.ClientCredentials);
         descriptor.RedirectUris.UnionWith(cliente.RedirectUris.Select(u => new Uri(u)));
         descriptor.PostLogoutRedirectUris.UnionWith(cliente.PostLogoutRedirectUris.Select(u => new Uri(u)));

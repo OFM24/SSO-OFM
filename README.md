@@ -25,24 +25,108 @@ En Development los scripts SQL se aplican al arrancar. Las variables `SSO_ADMIN_
 | Ruta | Uso |
 | --- | --- |
 | `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword`, `/Cuenta/ApiSecret` | Páginas de usuario |
+| `/Cuenta/ActivarMfa`, `/Cuenta/Seguridad`, `/Cuenta/Sesiones` | Verificación en dos pasos, alertas y sesiones abiertas |
 | `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/logout` | OpenID Connect |
+| `POST /connect/authorize-challenge` | Usuario y contraseña a cambio de un código (solo aplicaciones propias) |
+| `POST /connect/introspect`, `POST /connect/revoke` | Validar (RFC 7662) y revocar (RFC 7009) tokens |
 | `/.well-known/openid-configuration` | Descubrimiento |
-| `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear` | Solo rol Admin; exigen la cabecera `X-Requested-With` |
-| `/health` | Estado, incluida la base de datos |
+| `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa` | Solo rol Admin con MFA; exigen la cabecera `X-Requested-With` |
+| `/health`, `/health/live` | Estado con la base de datos, y solo del proceso |
 
 Un usuario registrado no puede entrar hasta que un administrador lo verifica. Los clientes OIDC se definen en `Sso:Clientes`; con `ClientSecret` son confidenciales y pueden usar client credentials.
 
+## Obtener un JWT con usuario y contraseña
+
+OAuth 2.1 elimina el `password` grant, así que se hace en dos pasos, según el borrador del IETF [OAuth 2.0 for First-Party Applications](https://datatracker.ietf.org/doc/draft-ietf-oauth-first-party-apps/). Úsalo solo en aplicaciones propias; las de terceros deben usar `/connect/authorize`.
+
+```json
+"Clientes": [
+  { "ClientId": "mi-app", "PrimeraParte": true, "Audiencias": [ "mi-api" ] },
+  { "ClientId": "mi-api", "Introspeccion": true }
+]
+```
+
+El `ClientSecret` de `mi-api` es obligatorio y va fuera del repositorio, por ejemplo en `Sso__Clientes__1__ClientSecret`.
+
+1. Genera un `code_verifier` aleatorio (43-128 caracteres) y su `code_challenge` = BASE64URL(SHA256(verifier)). Pide el código:
+
+   ```bash
+   curl https://localhost:7443/connect/authorize-challenge \
+     --data-urlencode client_id=mi-app --data-urlencode username=ana --data-urlencode "password=$PASSWORD" \
+     --data-urlencode "scope=openid profile roles offline_access" \
+     --data-urlencode "code_challenge=$CHALLENGE" --data-urlencode code_challenge_method=S256
+   # {"authorization_code":"..."}
+   ```
+
+2. Canjéalo por los tokens. El código sirve una sola vez:
+
+   ```bash
+   curl https://localhost:7443/connect/token -d grant_type=authorization_code -d client_id=mi-app \
+     --data-urlencode "code=$CODE" --data-urlencode "code_verifier=$VERIFIER"
+   # {"access_token":"<JWT, 15 minutos>","refresh_token":"...", ...}
+   ```
+
+3. La API lo valida con sus propias credenciales:
+
+   ```bash
+   curl https://localhost:7443/connect/introspect -d client_id=mi-api \
+     --data-urlencode "client_secret=$API_SECRET" --data-urlencode "token=$JWT"
+   # {"active":true,"sub":"...", ...}  o  {"active":false}
+   ```
+
+| Error de `authorize-challenge` | Significado |
+| --- | --- |
+| `access_denied` | Credenciales incorrectas, o cuenta bloqueada o sin verificar |
+| `insufficient_authorization` | El usuario tiene MFA: repite la petición añadiendo `otp` con su código |
+| `redirect_to_web` | Contraseña fuera de vigencia, o administrador sin MFA: debe resolverlo en la web |
+| `unauthorized_client` | El cliente no tiene `PrimeraParte` |
+
+Cada token queda registrado en `OpenIddictTokens` (usuario, cliente, estado y fechas), pero el JWT no se guarda. La introspección refleja al momento revocaciones, bloqueos, cierres de sesión y cambios de contraseña. Si una API valida el JWT por su cuenta con el JWKS, no los verá hasta que caduque.
+
+## Seguridad
+
+- **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para administradores (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
+- **Sesiones:** cada acceso, por web o por `authorize-challenge`, es una sesión que el usuario puede cerrar. Al cerrarla, o al salir del SSO, dejan de valer también los tokens emitidos desde ella.
+- **Contraseñas filtradas:** se consultan en Have I Been Pwned enviando solo 5 caracteres del hash. Necesita salida a `api.pwnedpasswords.com`; si no responde, se acepta la contraseña. Se desactiva con `Sso:ComprobarPasswordsFiltradas`.
+- **Alertas:** acceso con dispositivo y red nuevos, cuenta bloqueada por fallos, cambios de contraseña o MFA, y ataque masivo. Se guardan, se muestran en `/Cuenta/Seguridad` y se envían por correo si configuras `Sso:Smtp` (`Host`, `Port`, `Remitente`, `Usuario`, `Password`). Las del sistema van a `Sso:EmailAlertas`.
+
+### Ataques masivos
+
+| Barrera | Ajuste (en `Sso`) |
+| --- | --- |
+| Peticiones por IP y minuto (IPv6 por /64) | `PeticionesGeneralesPorMinuto` (600) |
+| Peticiones con credenciales por IP y minuto | `PeticionesPorMinuto` (20) |
+| Fallos por minuto entre todas las IP; al superarlo, el límite anterior baja a la cuarta parte y se avisa | `UmbralAtaquePorMinuto` (200) |
+| Comprobaciones de contraseña simultáneas, para no agotar la CPU | `CredencialesSimultaneas` (0 = doble de núcleos) |
+| Bloqueo temporal de la cuenta | `MaximoIntentos` (5), `BloqueoMinutos` (15) |
+
+Esto frena la fuerza bruta y el abuso de la aplicación. Un ataque que sature la red o las conexiones no se puede parar desde aquí: pon delante un servicio anti-DDoS o WAF (Cloudflare, Azure Front Door...) y permite el acceso al SSO solo desde él.
+
+## Telemetría
+
+Trazas, métricas y logs salen por OpenTelemetry si defines `OTEL_EXPORTER_OTLP_ENDPOINT` (en desarrollo, `http://localhost:4317`; se ven en <http://localhost:18888>). Cada log lleva su `TraceId`. Métricas propias: `sso.logins`, `sso.peticiones_limitadas` y `sso.alertas`.
+
+Los logs contienen IP e identificadores de usuario, que son datos personales: ajusta su retención. No contienen contraseñas, códigos ni tokens.
+
+## Varias instancias
+
+- **Redis:** define `ConnectionStrings__Redis` para compartir los límites. Si se cae, cada instancia limita por su cuenta.
+- **Certificados:** usa los mismos PFX en todas. El de cifrado protege también las claves de cookies y MFA guardadas en MySQL: si lo pierdes, los usuarios tendrán que entrar con códigos de recuperación.
+- **Arranque:** varias instancias pueden arrancar a la vez; un bloqueo en MySQL evita que inicialicen la base de datos en paralelo.
+
 ## Producción
 
+- Define `Sso:Issuer` con la URL pública (`https://sso.tuempresa.com/`). Sin ella, el emisor de los tokens es la URL de cada petición, y una API que valide por una dirección interna los rechazaría.
 - Son obligatorios dos certificados PFX: `Sso:CertificadoFirma:Path` y `Sso:CertificadoCifrado:Path` (con `Password` si la tienen).
-- `Sso:DataProtectionPath` debe apuntar a un volumen persistente, o las sesiones se perderán al reiniciar el contenedor.
-- `Sso:AplicarMigraciones` está desactivado: aplica los scripts en el despliegue o actívalo en una sola instancia.
-- Detrás de un proxy hay que configurar `ForwardedHeaders`; sin ello, la IP de la auditoría y del límite de peticiones será la del proxy.
+- `Sso:AplicarMigraciones` está desactivado: aplica los scripts en el despliegue o actívalo.
+- Añade a `Sso:IpsConfianza` los servidores propios que llamen a `introspect` o hagan el login de muchos usuarios: si no, comparten el límite de una sola IP.
+- No uses el nivel de log `Trace` para `OpenIddict`: escribe los tokens completos.
+- Detrás de un proxy, pon sus IP o redes en `Sso:Proxies`. Sin ello, todos los usuarios comparten la IP del proxy y su límite.
 - .NET 9 está fuera de soporte. Conviene migrar a .NET 10 antes de publicar.
 
 ## Pendiente
 
-Envío de emails de verificación, MFA, SAML, pantallas de administración, limpieza periódica de tokens caducados y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
+Emails de verificación y recuperación de contraseña, passkeys, SAML, pantallas de administración y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
 
 ## Tests
 

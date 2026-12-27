@@ -1,0 +1,23 @@
+@page
+@using Artifact.Sso.MySql.Entities
+@using Sso.Api.Servicios
+@model SesionesModel
+@{ ViewData["Title"] = "Sesiones abiertas"; }
+<ul class="sesiones">
+    @foreach (var s in Model.Sesiones)
+    {
+        <li>
+            <strong>@(s.Tipo == TipoSesion.Aplicacion ? $"Aplicación {s.Cliente}" : ContextoAcceso.DescribirDispositivo(s.UserAgent))</strong>
+            @if (s.Guid == Model.Actual) { <span>(esta sesión)</span> }
+            <br />IP @(s.Ip ?? "desconocida"). Abierta el @s.FechaCreado.ToString("yyyy-MM-dd HH:mm") UTC. Último uso: @s.UltimoUso.ToString("yyyy-MM-dd HH:mm") UTC.
+            <form method="post" asp-page-handler="Cerrar">
+                <input type="hidden" name="id" value="@s.Guid" />
+                <button>Cerrar</button>
+            </form>
+        </li>
+    }
+</ul>
+@if (Model.Sesiones.Count > 1)
+{
+    <form method="post" asp-page-handler="CerrarDemas"><button>Cerrar todas las demás</button></form>
+}

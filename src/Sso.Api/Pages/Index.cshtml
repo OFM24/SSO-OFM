@@ -3,7 +3,12 @@
 @if (User.Identity?.IsAuthenticated == true)
 {
     <p>Sesión iniciada como <strong>@User.Identity.Name</strong>.</p>
-    <p><a asp-page="/Cuenta/CambiarPassword">Cambiar contraseña</a> · <a asp-page="/Cuenta/ApiSecret">API secret</a></p>
+    <ul>
+        <li><a asp-page="/Cuenta/Seguridad">Seguridad y alertas</a></li>
+        <li><a asp-page="/Cuenta/Sesiones">Sesiones abiertas</a></li>
+        <li><a asp-page="/Cuenta/CambiarPassword">Cambiar contraseña</a></li>
+        <li><a asp-page="/Cuenta/ApiSecret">API secret</a></li>
+    </ul>
     <form method="post" asp-page="/Cuenta/Logout"><button>Cerrar sesión</button></form>
 }
 else
