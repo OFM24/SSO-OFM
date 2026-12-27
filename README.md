@@ -1,6 +1,6 @@
 # SSO-OFM
 
-Esqueleto de SSO con ASP.NET Core 9 y OpenID Connect (OpenIddict). El modelo de dominio y el acceso a MySQL están en [ArtifacrSQL-OFM](https://github.com/OFM24/ArtifacrSQL-OFM).
+Esqueleto de SSO con ASP.NET Core 9 y OpenID Connect (OpenIddict). El dominio y el acceso a MySQL están en [ArtifacrSQL-OFM](https://github.com/OFM24/ArtifacrSQL-OFM).
 
 ## Puesta en marcha
 
@@ -20,17 +20,31 @@ Clona los dos repositorios en la misma carpeta: este referencia el proyecto del 
 
 En Development los scripts SQL se aplican al arrancar. Las variables `SSO_ADMIN_*` solo se usan si no hay ningún administrador.
 
+## Arquitectura
+
+Hexagonal: las dependencias van siempre hacia el dominio.
+
+| Proyecto | Contenido | Depende de |
+| --- | --- | --- |
+| `Sso.Domain` (otro repositorio) | Entidades, reglas y puertos de persistencia | Nada |
+| `Sso.Application` | Casos de uso (`IniciarSesion`, `CambiarPassword`, `GestionMfa`...) y demás puertos | `Sso.Domain` |
+| `Artifact.Sso.MySql` (otro repositorio) | Adaptador de persistencia | `Sso.Domain` |
+| `Sso.Api` | Entrada web (endpoints, páginas, OpenIddict) y `Adaptadores` (Redis, SMTP, Have I Been Pwned, cifrado) | Todos |
+
+Unos tests fallan si el dominio o los casos de uso pasan a depender de la base de datos o de la web.
+
 ## Endpoints
 
 | Ruta | Uso |
 | --- | --- |
 | `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword`, `/Cuenta/ApiSecret` | Páginas de usuario |
 | `/Cuenta/ActivarMfa`, `/Cuenta/Seguridad`, `/Cuenta/Sesiones` | Verificación en dos pasos, alertas y sesiones abiertas |
+| `/Cuenta/Tokens` | Crear y revocar tokens de larga duración |
 | `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/logout` | OpenID Connect |
 | `POST /connect/authorize-challenge` | Usuario y contraseña a cambio de un código (solo aplicaciones propias) |
 | `POST /connect/introspect`, `POST /connect/revoke` | Validar (RFC 7662) y revocar (RFC 7009) tokens |
 | `/.well-known/openid-configuration` | Descubrimiento |
-| `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa` | Solo rol Admin con MFA; exigen la cabecera `X-Requested-With` |
+| `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa`, `/revocar-tokens` | Solo rol Admin con MFA; exigen la cabecera `X-Requested-With` |
 | `/health`, `/health/live` | Estado con la base de datos, y solo del proceso |
 
 Un usuario registrado no puede entrar hasta que un administrador lo verifica. Los clientes OIDC se definen en `Sso:Clientes`; con `ClientSecret` son confidenciales y pueden usar client credentials.
@@ -83,6 +97,16 @@ El `ClientSecret` de `mi-api` es obligatorio y va fuera del repositorio, por eje
 
 Cada token queda registrado en `OpenIddictTokens` (usuario, cliente, estado y fechas), pero el JWT no se guarda. La introspección refleja al momento revocaciones, bloqueos, cierres de sesión y cambios de contraseña. Si una API valida el JWT por su cuenta con el JWKS, no los verá hasta que caduque.
 
+## Tokens de larga duración
+
+Para scripts e integraciones que no pueden repetir el login. El usuario los crea en `/Cuenta/Tokens`: elige nombre, API y duración (1, 3 o 6 meses, 1 año o 2 años) y confirma con su contraseña y su segundo factor. El valor se muestra una sola vez.
+
+- **No son JWT**, sino valores aleatorios de 384 bits (`ssolt_...`) de los que solo se guarda el hash. Un JWT de 2 años seguiría valiendo tras revocarlo en cualquier API que lo validase por su cuenta.
+- **La API los valida en `/connect/introspect`**, igual que los demás. No sirven en otros endpoints ni en otra API. La respuesta incluye `token_larga_duracion`, para poder negarles operaciones delicadas.
+- **Dejan de valer** al caducar, al revocarlos, o si un administrador bloquea la cuenta o restablece su segundo factor. En los dos últimos casos se revocan: no reviven al desbloquear.
+- **Siguen valiendo** al cambiar o caducar la contraseña y al cerrar sesiones; el aviso de cambio de contraseña recuerda cuántos quedan activos.
+- Cada usuario puede tener 10 y recibe una alerta por cada uno que se crea. Las APIs disponibles son los clientes con `Introspeccion`.
+
 ## Seguridad
 
 - **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para administradores (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
@@ -130,4 +154,4 @@ Emails de verificación y recuperación de contraseña, passkeys, SAML, pantalla
 
 ## Tests
 
-`dotnet test` usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.
+`dotnet test tests/Sso.Application.Tests` no necesita nada más. El resto usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.

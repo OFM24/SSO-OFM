@@ -1,6 +1,7 @@
 using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
+using Sso.Api.Adaptadores;
 using Sso.Api.Servicios;
 
 namespace Sso.Api.Proteccion;
@@ -73,17 +74,4 @@ public sealed class LimitePeticiones : IMiddleware, IDisposable
     }
 
     public void Dispose() => _simultaneas.Dispose();
-}
-
-/// <summary>Detecta ataques distribuidos por el total de credenciales erróneas, vengan de las IP que vengan.</summary>
-public sealed class DeteccionAtaques(IContadores contadores, IOptions<SsoOptions> opciones)
-{
-    private static readonly TimeSpan Ventana = TimeSpan.FromMinutes(1);
-
-    public async Task<bool> EnCursoAsync() => await contadores.LeerAsync("fallos", Ventana) >= opciones.Value.UmbralAtaquePorMinuto;
-
-    /// <summary>Devuelve true una vez por hora mientras se supere el umbral: es el momento de avisar.</summary>
-    public async Task<bool> RegistrarFalloAsync() =>
-        await contadores.IncrementarAsync("fallos", Ventana) >= opciones.Value.UmbralAtaquePorMinuto
-        && await contadores.IncrementarAsync("aviso-ataque", TimeSpan.FromHours(1)) == 1;
 }

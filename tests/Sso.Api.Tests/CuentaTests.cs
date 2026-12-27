@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Artifact.Sso.MySql.Security;
+using Sso.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Sso.Api.Tests;
@@ -46,7 +46,7 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.True(usuario.BloqueadoHasta > DateTime.UtcNow);
         await using var db = sso.CrearContexto();
         Assert.Equal(6, await db.AuditoriaLogins.CountAsync(a => a.UsuarioGuid == usuario.Guid));
-        Assert.Equal(1, await db.Alertas.CountAsync(a => a.UsuarioGuid == usuario.Guid && a.Tipo == Artifact.Sso.MySql.Entities.TipoAlerta.CuentaBloqueadaPorFallos));
+        Assert.Equal(1, await db.Alertas.CountAsync(a => a.UsuarioGuid == usuario.Guid && a.Tipo == TipoAlerta.CuentaBloqueadaPorFallos));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var html = await (await web.EnviarAsync("/Cuenta/ApiSecret", new())).TextoAsync();
         var secreto = Regex.Match(html, "id=\"secreto\">([^<]+)").Groups[1].Value;
         Assert.StartsWith("sso_", secreto);
-        Assert.Equal(ApiSecretService.Hash(secreto), (await sso.LeerAsync(nombre)).ApiSecretHash);
+        Assert.Equal(Secretos.Hash(secreto), (await sso.LeerAsync(nombre)).ApiSecretHash);
         Assert.DoesNotContain(secreto, await web.GetStringAsync("/Cuenta/ApiSecret"));
     }
 

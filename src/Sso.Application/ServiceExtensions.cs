@@ -1,0 +1,19 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Sso.Application;
+
+public static class ServiceExtensions
+{
+    /// <summary>Registra los casos de uso. Quien llama aporta los adaptadores de los puertos y <see cref="OpcionesCuentas"/>.</summary>
+    public static IServiceCollection AddSsoApplication(this IServiceCollection servicios)
+    {
+        servicios.TryAddSingleton(TimeProvider.System);
+        return servicios
+            .AddScoped<Alertas>().AddScoped<SegundoFactor>().AddScoped<VerificadorCredenciales>().AddScoped<PoliticaPassword>()
+            .AddScoped<IniciarSesion>().AddScoped<RegistrarUsuario>().AddScoped<CambiarPassword>().AddScoped<GestionMfa>()
+            .AddScoped<Sesiones>().AddScoped<GestionApiSecret>().AddScoped<AdministrarUsuarios>().AddScoped<TokensLargaDuracion>();
+    }
+
+    internal static DateTime Ahora(this TimeProvider reloj) => reloj.GetUtcNow().UtcDateTime;
+}
