@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\..\..\ArtifacrSQL-OFM\tests\Sso.Domain.Tests\Catalogo.cs" Link="Catalogo.cs" />
     <ProjectReference Include="..\..\src\Sso.Application\Sso.Application.csproj" />
   </ItemGroup>
 </Project>

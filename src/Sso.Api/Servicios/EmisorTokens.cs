@@ -5,6 +5,7 @@ using Sso.Api.Endpoints;
 using Sso.Application;
 using Sso.Application.Puertos;
 using Sso.Domain;
+using Sso.Domain.Organizacion;
 using Sso.Domain.Puertos;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -13,8 +14,14 @@ namespace Sso.Api.Servicios;
 /// <summary>Decide qué claims lleva cada token. OpenIddict los firma y los registra.</summary>
 public class EmisorTokens(IRegistroAplicaciones aplicaciones, IRolRepository roles, IAvisoCierreRepository avisos)
 {
+    public const string ClaimEmpresa = "empresa";
+
+    /// <summary>GUID de la empresa: la razón social puede cambiar o repetirse.</summary>
+    public const string ClaimEmpresaId = "empresa_id";
+
+    /// <param name="empresa">La que da acceso a la aplicación: se obtiene de <see cref="AccesoAplicaciones.EmpresaConAccesoAsync"/>.</param>
     /// <param name="autorizacion">Consentimiento al que quedan ligados los tokens, si la aplicación lo exige.</param>
-    public async Task<ClaimsPrincipal> CrearAsync(SesionValida valida, string clientId, IEnumerable<string> scopes, string? autorizacion, CancellationToken ct)
+    public async Task<ClaimsPrincipal> CrearAsync(SesionValida valida, Empresa empresa, string clientId, IEnumerable<string> scopes, string? autorizacion, CancellationToken ct)
     {
         var (usuario, sesion) = valida;
         var aplicacion = await aplicaciones.ObtenerAsync(clientId, ct);
@@ -24,9 +31,10 @@ public class EmisorTokens(IRegistroAplicaciones aplicaciones, IRolRepository rol
         identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())
             .SetClaim(Claims.Name, usuario.NombreUsuario.Valor)
             .SetClaim(Claims.Email, usuario.Email.Valor)
-            .SetClaim(Claims.Role, usuario.Rol.Nombre)
+            .SetClaim(Claims.Role, usuario.Rol.Codigo.ToString())
             .SetClaims(ConnectEndpoints.ClaimRolesAplicacion, [.. (await roles.DeUsuarioAsync(usuario.Guid, clientId, ct)).Select(r => r.Nombre)])
-            .SetClaim("empresa", usuario.Objeto.Empresa)
+            .SetClaim(ClaimEmpresa, empresa.RazonSocial)
+            .SetClaim(ClaimEmpresaId, empresa.Guid.ToString())
             .SetClaim(Sesion.ClaimSello, usuario.SecurityStamp.ToString())
             .SetClaim(Sesion.ClaimSesion, sesion.Guid.ToString())
             .SetClaim(Sesion.ClaimHuella, Usuario.Huella(usuario.SecurityStamp));
@@ -34,7 +42,7 @@ public class EmisorTokens(IRegistroAplicaciones aplicaciones, IRolRepository rol
         if (autorizacion is not null) identidad.SetAuthorizationId(autorizacion);
         identidad.SetDestinations(claim => claim.Type switch
         {
-            Claims.Name or "empresa" when identidad.HasScope(Scopes.Profile) => [Destinations.AccessToken, Destinations.IdentityToken],
+            Claims.Name or ClaimEmpresa or ClaimEmpresaId when identidad.HasScope(Scopes.Profile) => [Destinations.AccessToken, Destinations.IdentityToken],
             Claims.Email when identidad.HasScope(Scopes.Email) => [Destinations.AccessToken, Destinations.IdentityToken],
             Claims.Role or ConnectEndpoints.ClaimRolesAplicacion when identidad.HasScope(Scopes.Roles) => [Destinations.AccessToken, Destinations.IdentityToken],
             Sesion.ClaimSesion => [Destinations.AccessToken, Destinations.IdentityToken],

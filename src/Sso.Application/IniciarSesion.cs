@@ -8,7 +8,7 @@ namespace Sso.Application;
 /// <param name="Sesion">Presente solo si el acceso se completó.</param>
 public record ResultadoLogin(ResultadoAcceso Estado, Usuario? Usuario, SesionUsuario? Sesion);
 
-public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepository seguridad, IPasskeyRepository passkeys, IUsuarioRepository usuarios, Alertas alertas, TimeProvider reloj,
+public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepository seguridad, IPasskeyRepository passkeys, IUsuarioRepository usuarios, AccesoAplicaciones aplicaciones, Alertas alertas, TimeProvider reloj,
     IOptions<OpcionesCuentas> opciones)
 {
     /// <summary>Comprueba usuario y contraseña y, si se indica, el segundo factor.</summary>
@@ -18,13 +18,15 @@ public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepos
         var (estado, usuario) = await credenciales.VerificarPasswordAsync(identificador, password, contexto.Ip, ct);
         // El estado de la cuenta solo se revela a quien conoce la contraseña.
         if (estado == ResultadoAcceso.Permitido) estado = usuario!.ComprobarAcceso(reloj.Ahora());
+        if (estado == ResultadoAcceso.Permitido && contexto.Cliente is { } cliente && await aplicaciones.EmpresaConAccesoAsync(usuario!, cliente, ct) is null)
+            estado = ResultadoAcceso.AplicacionNoAsignada;
         if (estado != ResultadoAcceso.Permitido) return await RechazarAsync(estado, usuario, contexto, ct);
 
         if (usuario!.MfaActivo)
             return string.IsNullOrEmpty(codigoMfa)
                 ? await RechazarAsync(ResultadoAcceso.MfaRequerido, usuario, contexto, ct)
                 : await ComprobarMfaAsync(usuario, codigoMfa, contexto, ct);
-        if (opciones.Value.MfaObligatorioAdmin && usuario.EsAdministrador)
+        if (opciones.Value.MfaObligatorioAdmin && usuario.Rol.Administra)
             return await RechazarAsync(ResultadoAcceso.MfaPorActivar, usuario, contexto, ct);
         return await CompletarAsync(usuario, contexto, conMfa: false, ct);
     }

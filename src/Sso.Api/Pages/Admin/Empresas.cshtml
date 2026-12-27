@@ -1,0 +1,33 @@
+@page
+@model EmpresasModel
+@{ ViewData["Title"] = "Empresas"; ViewData["Ancho"] = true; }
+<p><a asp-page="/Index">Inicio</a></p>
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<table>
+    <thead><tr><th>Empresa</th><th>Identificador fiscal</th><th>Estado</th></tr></thead>
+    <tbody>
+    @foreach (var (e, nivel) in Model.Arbol)
+    {
+        <tr>
+            <td style="padding-left:@(Math.Min(nivel, 12) * 2)rem"><a asp-page="Empresa" asp-route-guid="@e.Guid">@e.RazonSocial</a></td>
+            <td>@e.IdentificadorFiscal</td>
+            <td>@(e.Objeto.Enabled ? "Habilitada" : "Deshabilitada")</td>
+        </tr>
+    }
+    </tbody>
+</table>
+@if (Model.Matrices.Count > 0 || Model.Arbol.Count == 0)
+{
+    <h2>Empresa nueva</h2>
+    <form method="post">
+        <label>Razón social <input name="RazonSocial" value="@Model.RazonSocial" maxlength="150" required /></label>
+        <label>Identificador fiscal (opcional) <input name="IdentificadorFiscal" value="@Model.IdentificadorFiscal" /></label>
+        <label>Depende de
+            <select name="Matriz">
+                <option value="">Ninguna</option>
+                @foreach (var m in Model.Matrices) { <option value="@m.Guid" selected="@(m.Guid == Model.Matriz)">@m.RazonSocial</option> }
+            </select>
+        </label>
+        <button>Crear empresa</button>
+    </form>
+}
