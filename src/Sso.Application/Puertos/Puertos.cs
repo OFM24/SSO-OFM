@@ -6,6 +6,9 @@ public interface IHasherPassword
     string Hash(string password);
     bool Verificar(string hash, string password);
 
+    /// <summary>El hash usa un algoritmo o parámetros más débiles que los actuales.</summary>
+    bool NecesitaRenovarse(string hash);
+
     /// <summary>Consume el mismo tiempo que una verificación real, para no revelar si el usuario existe.</summary>
     void VerificarFicticio(string password);
 }
@@ -33,12 +36,16 @@ public interface ICorreo
     void Encolar(Mensaje mensaje);
 }
 
-public record ApiDisponible(string Id, string Nombre);
-
-public interface ICatalogoApis
+/// <summary>Aplicaciones registradas. El secreto se guarda como hash.</summary>
+public interface IRegistroAplicaciones
 {
-    /// <summary>APIs para las que se pueden pedir tokens de larga duración.</summary>
-    IReadOnlyList<ApiDisponible> Listar();
+    Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default);
+    Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default);
+
+    /// <param name="secreto">Nulo para conservar el que tenga.</param>
+    Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default);
+    Task<bool> BorrarAsync(string clientId, CancellationToken ct = default);
+    bool EsDeConfiguracion(string clientId);
 }
 
 public interface IDeteccionAtaques

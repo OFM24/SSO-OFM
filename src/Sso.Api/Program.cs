@@ -12,8 +12,10 @@ using Sso.Api.Servicios;
 using Sso.Application;
 using Sso.Application.Puertos;
 using Sso.Domain;
+using Sso.Domain.Puertos;
 using StackExchange.Redis;
 using static OpenIddict.Abstractions.OpenIddictConstants;
+using static OpenIddict.Server.OpenIddictServerEvents;
 
 var builder = WebApplication.CreateBuilder(args);
 var servicios = builder.Services;
@@ -38,7 +40,16 @@ servicios.AddSsoApplication();
 // Adaptadores de los puertos de Sso.Application; los de persistencia los registra AddSsoMySql.
 servicios.AddSingleton<IHasherPassword, HasherPassword>();
 servicios.AddSingleton<ICifradorSecretos, CifradorSecretos>();
-servicios.AddSingleton<ICatalogoApis, CatalogoApis>();
+servicios.AddSingleton<SelloAuditoria>();
+servicios.AddSingleton<ISelloAuditoria>(s => s.GetRequiredService<SelloAuditoria>());
+servicios.AddScoped<IRegistroAplicaciones, RegistroAplicaciones>();
+servicios.AddScoped<Consentimientos>();
+servicios.AddScoped<EmisorTokens>();
+servicios.AddHttpContextAccessor();
+servicios.AddScoped<Passkeys>();
+servicios.AddHttpClient(AvisosCierre.Cliente, c => c.Timeout = TimeSpan.FromSeconds(5))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+servicios.AddHostedService<AvisosCierre>();
 servicios.AddSingleton<ColaCorreo>();
 servicios.AddSingleton<ICorreo>(s => s.GetRequiredService<ColaCorreo>());
 servicios.AddHostedService<EnviadorCorreo>();
@@ -128,14 +139,26 @@ servicios.AddOpenIddict()
             .SetUserInfoEndpointUris("connect/userinfo")
             .SetEndSessionEndpointUris("connect/logout")
             .SetIntrospectionEndpointUris("connect/introspect")
-            .SetRevocationEndpointUris("connect/revoke");
+            .SetRevocationEndpointUris("connect/revoke")
+            // La primera es la que se anuncia; la otra se mantiene para quien la tenga configurada.
+            .SetJsonWebKeySetEndpointUris(".well-known/jwks.json", ".well-known/jwks");
         o.AllowAuthorizationCodeFlow().RequireProofKeyForCodeExchange().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         o.Configure(c => c.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain)); // Solo S256.
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
+        o.RegisterClaims(Claims.Name, Claims.Email, Claims.Role, ConnectEndpoints.ClaimRolesAplicacion, Sesion.ClaimSesion);
+        o.AddEventHandler<HandleConfigurationRequestContext>(h => h.UseInlineHandler(contexto =>
+        {
+            contexto.Metadata["backchannel_logout_supported"] = true;
+            contexto.Metadata["backchannel_logout_session_supported"] = true;
+            return default;
+        }));
         o.AddAuthorizeChallenge();
         IntrospeccionSesion.Registrar(o);
         IntrospeccionTokenLargo.Registrar(o);
+        RefreshReutilizado.Registrar(o);
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetRefreshTokenLifetime(TimeSpan.FromDays(14));
+        // Cada refresh token sirve una vez, sin margen: usarlo de nuevo cierra la sesión (RefreshReutilizado).
+        o.SetRefreshTokenReuseLeeway(TimeSpan.Zero);
         // Los access tokens van firmados pero sin cifrar, para que cualquier API pueda validarlos con el JWKS.
         o.DisableAccessTokenEncryption();
 
@@ -166,6 +189,7 @@ app.Use((http, siguiente) =>
     http.Response.Headers.XContentTypeOptions = "nosniff";
     return siguiente(http);
 });
+app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -178,7 +202,8 @@ app.Run();
 
 static Task RedirigirOEstado(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> contexto, int estado)
 {
-    if (contexto.Request.Path.StartsWithSegments("/admin")) contexto.Response.StatusCode = estado;
+    // Las páginas de administración redirigen al login; sus endpoints y los accesos denegados responden con el estado.
+    if (contexto.Request.Path.StartsWithSegments("/admin") && (estado == StatusCodes.Status403Forbidden || !HttpMethods.IsGet(contexto.Request.Method))) contexto.Response.StatusCode = estado;
     else contexto.Response.Redirect(contexto.RedirectUri);
     return Task.CompletedTask;
 }

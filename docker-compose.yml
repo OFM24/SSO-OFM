@@ -2,6 +2,8 @@
 services:
   mysql:
     image: mysql:8.0
+    # Permite al usuario sso crear los triggers que protegen la auditoría.
+    command: ["--log-bin-trust-function-creators=1"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?define MYSQL_ROOT_PASSWORD en .env}
       MYSQL_DATABASE: sso

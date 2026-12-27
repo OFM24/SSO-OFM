@@ -1,8 +1,9 @@
 using Artifact.Sso.MySql.Migrations;
 using Microsoft.Extensions.Options;
-using OpenIddict.Abstractions;
+using Sso.Api.Adaptadores;
 using Sso.Application;
-using static OpenIddict.Abstractions.OpenIddictConstants;
+using Sso.Application.Puertos;
+using Sso.Domain;
 
 namespace Sso.Api.Servicios;
 
@@ -20,9 +21,12 @@ public static class Inicializador
         await bd.EnExclusivaAsync(async () =>
         {
             if (opciones.AplicarMigraciones) bd.Aplicar();
+            await servicios.GetRequiredService<SelloAuditoria>().CargarAsync(bd);
+            if (!await bd.AuditoriaProtegidaAsync())
+                app.Logger.LogWarning("MySQL no impide modificar la auditoría: faltan sus triggers. Los cambios se detectan igualmente. Consulta el README.");
             await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
             foreach (var cliente in opciones.Clientes)
-                await GuardarClienteAsync(servicios.GetRequiredService<IOpenIddictApplicationManager>(), cliente);
+                await GuardarClienteAsync(servicios.GetRequiredService<IRegistroAplicaciones>(), cliente, opciones.Issuer);
         });
     }
 
@@ -41,36 +45,26 @@ public static class Inicializador
         log.LogInformation("Primer administrador creado.");
     }
 
-    private static async Task GuardarClienteAsync(IOpenIddictApplicationManager manager, ClienteOptions cliente)
+    private static async Task GuardarClienteAsync(IRegistroAplicaciones registro, ClienteOptions cliente, Uri? issuer)
     {
         var confidencial = !string.IsNullOrEmpty(cliente.ClientSecret);
-        if (cliente.Introspeccion && !confidencial)
-            throw new InvalidOperationException($"El cliente '{cliente.ClientId}' necesita ClientSecret para usar la introspección.");
-        var descriptor = new OpenIddictApplicationDescriptor
+        var aplicacion = new Aplicacion
         {
-            ClientId = cliente.ClientId,
-            ClientSecret = confidencial ? cliente.ClientSecret : null,
-            ClientType = confidencial ? ClientTypes.Confidential : ClientTypes.Public,
-            ConsentType = ConsentTypes.Implicit,
-            DisplayName = cliente.Nombre ?? cliente.ClientId,
-            Permissions = { Permissions.Endpoints.Token, Permissions.Endpoints.Revocation }
+            ClientId = cliente.ClientId, Nombre = cliente.Nombre ?? cliente.ClientId, Confidencial = confidencial, PrimeraParte = cliente.PrimeraParte,
+            Introspeccion = cliente.Introspeccion, ClientCredentials = confidencial, Consentimiento = cliente.Consentimiento,
+            Scopes = cliente.Scopes.Count > 0 ? cliente.Scopes : Aplicacion.ScopesDisponibles,
+            RedirectUris = cliente.RedirectUris, PostLogoutRedirectUris = cliente.PostLogoutRedirectUris, Audiencias = cliente.Audiencias, LogoutUri = cliente.LogoutUri
         };
-        if (cliente.RedirectUris.Count > 0 || cliente.PrimeraParte)
+        try
         {
-            descriptor.Permissions.UnionWith([
-                Permissions.Endpoints.Authorization, Permissions.Endpoints.EndSession,
-                Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code,
-                Permissions.Scopes.Email, Permissions.Scopes.Profile, Permissions.Scopes.Roles
-            ]);
-            descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
+            aplicacion.Validar();
         }
-        if (cliente.Introspeccion) descriptor.Permissions.Add(Permissions.Endpoints.Introspection);
-        if (cliente.PrimeraParte) descriptor.Permissions.Add(AuthorizeChallenge.Permiso);
-        if (confidencial) descriptor.Permissions.Add(Permissions.GrantTypes.ClientCredentials);
-        descriptor.RedirectUris.UnionWith(cliente.RedirectUris.Select(u => new Uri(u)));
-        descriptor.PostLogoutRedirectUris.UnionWith(cliente.PostLogoutRedirectUris.Select(u => new Uri(u)));
-
-        if (await manager.FindByClientIdAsync(cliente.ClientId) is { } existente) await manager.UpdateAsync(existente, descriptor);
-        else await manager.CreateAsync(descriptor);
+        catch (DominioException ex)
+        {
+            throw new InvalidOperationException($"Sso:Clientes, '{cliente.ClientId}': {ex.Message}", ex);
+        }
+        if (cliente.LogoutUri is not null && issuer is null)
+            throw new InvalidOperationException($"Sso:Clientes, '{cliente.ClientId}': LogoutUri requiere definir Sso:Issuer, que firma los avisos.");
+        await registro.GuardarAsync(aplicacion, cliente.ClientSecret);
     }
 }

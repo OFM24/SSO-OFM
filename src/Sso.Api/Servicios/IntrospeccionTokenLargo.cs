@@ -3,6 +3,8 @@ using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using Sso.Application;
 using Sso.Domain;
+using Sso.Domain.Puertos;
+using Sso.Api.Endpoints;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
@@ -12,7 +14,7 @@ namespace Sso.Api.Servicios;
 /// Enseña a la introspección a reconocer los tokens de larga duración, que no emite OpenIddict. Este sigue autenticando
 /// a la API que pregunta; que el token vaya dirigido a ella se comprueba aquí. En los demás endpoints no se aceptan.
 /// </summary>
-public sealed class IntrospeccionTokenLargo(TokensLargaDuracion tokens) : IOpenIddictServerHandler<ValidateTokenContext>, IOpenIddictServerHandler<ValidateIntrospectionRequestContext>
+public sealed class IntrospeccionTokenLargo(TokensLargaDuracion tokens, IRolRepository roles) : IOpenIddictServerHandler<ValidateTokenContext>, IOpenIddictServerHandler<ValidateIntrospectionRequestContext>
 {
     public const string Claim = "token_larga_duracion";
 
@@ -46,6 +48,7 @@ public sealed class IntrospeccionTokenLargo(TokensLargaDuracion tokens) : IOpenI
         identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())
             .SetClaim(Claims.Name, usuario.NombreUsuario.Valor)
             .SetClaim(Claims.Role, usuario.Rol.Nombre)
+            .SetClaims(ConnectEndpoints.ClaimRolesAplicacion, [.. (await roles.DeUsuarioAsync(usuario.Guid, token.Api, contexto.CancellationToken)).Select(r => r.Nombre)])
             .SetClaim("empresa", usuario.Objeto.Empresa)
             .SetClaim(Claim, true) // Una API puede negar con él sus operaciones más delicadas.
             .SetAudiences(token.Api)

@@ -7,13 +7,21 @@
     <style>
         body { font-family: system-ui, sans-serif; max-width: 24rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.5; }
         label { display: block; margin-top: 1rem; }
-        input, select { width: 100%; padding: .5rem; font: inherit; box-sizing: border-box; }
+        input, select, textarea { width: 100%; padding: .5rem; font: inherit; box-sizing: border-box; }
+        input[type=checkbox] { width: auto; }
+        .opcion { margin-top: .4rem; }
+        .linea { display: inline; }
+        body.ancho { max-width: 60rem; }
+        .ancho form { max-width: 36rem; }
+        fieldset { border: 0; padding: 0; margin: 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        th, td { text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
         button { margin-top: 1.5rem; padding: .6rem 1.2rem; font: inherit; }
         code { overflow-wrap: anywhere; }
         .error { color: #b00020; }
     </style>
 </head>
-<body>
+<body class="@(ViewData["Ancho"] is true ? "ancho" : null)">
     <main>
         <h1>@ViewData["Title"]</h1>
         @RenderBody()

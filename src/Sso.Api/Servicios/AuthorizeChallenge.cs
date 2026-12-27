@@ -37,12 +37,13 @@ public static class AuthorizeChallenge
 
         // Las dos validaciones de redirect_uri se conservan intactas para todo lo que no sea este endpoint.
         servidor.RemoveEventHandler(Integrados.ValidateRedirectUriParameter.Descriptor);
+        // RemoveEventHandler actúa al final y por tipo: volver a añadir el mismo tipo lo borraría también. Por eso van envueltas.
         servidor.AddEventHandler<ValidateAuthorizationRequestContext>(h => h
-            .AddFilter<FueraDeChallenge>().UseSingletonHandler<Integrados.ValidateRedirectUriParameter>()
+            .UseSingletonHandler<ValidarParametroRedirectUri>()
             .SetOrder(Integrados.ValidateRedirectUriParameter.Descriptor.Order));
         servidor.RemoveEventHandler(Integrados.ValidateClientRedirectUri.Descriptor);
         servidor.AddEventHandler<ValidateAuthorizationRequestContext>(h => h
-            .AddFilter<FueraDeChallenge>().UseScopedHandler<Integrados.ValidateClientRedirectUri>()
+            .UseScopedHandler<ValidarRedirectUriDelCliente>()
             .SetOrder(Integrados.ValidateClientRedirectUri.Descriptor.Order));
         servidor.AddEventHandler<ValidateAuthorizationRequestContext>(h => h
             .UseInlineHandler(contexto =>
@@ -93,8 +94,16 @@ public static class AuthorizeChallenge
         contexto.HandleRequest();
     }
 
-    public sealed class FueraDeChallenge : IOpenIddictServerHandlerFilter<BaseContext>
+    public sealed class ValidarParametroRedirectUri : IOpenIddictServerHandler<ValidateAuthorizationRequestContext>
     {
-        public ValueTask<bool> IsActiveAsync(BaseContext contexto) => new(!EsChallenge(contexto));
+        private readonly Integrados.ValidateRedirectUriParameter _integrado = new();
+        public ValueTask HandleAsync(ValidateAuthorizationRequestContext contexto) => EsChallenge(contexto) ? default : _integrado.HandleAsync(contexto);
+    }
+
+    /// <summary>Impide que el código de autorización acabe en una URL que el cliente no ha registrado.</summary>
+    public sealed class ValidarRedirectUriDelCliente(IOpenIddictApplicationManager clientes) : IOpenIddictServerHandler<ValidateAuthorizationRequestContext>
+    {
+        private readonly Integrados.ValidateClientRedirectUri _integrado = new(clientes);
+        public ValueTask HandleAsync(ValidateAuthorizationRequestContext contexto) => EsChallenge(contexto) ? default : _integrado.HandleAsync(contexto);
     }
 }

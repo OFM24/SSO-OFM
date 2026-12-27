@@ -1,0 +1,93 @@
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using OpenIddict.Abstractions;
+using Sso.Api.Servicios;
+using Sso.Application;
+using Sso.Application.Puertos;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace Sso.Api.Adaptadores;
+
+/// <summary>Traduce entre <see cref="Aplicacion"/> y los clientes de OpenIddict, que guarda el secreto como hash.</summary>
+public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IOptions<SsoOptions> opciones) : IRegistroAplicaciones
+{
+    private const string PropiedadAudiencias = "sso:audiencias";
+    private const string PropiedadLogout = "sso:logout_uri";
+
+    public async Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default)
+    {
+        var lista = new List<Aplicacion>();
+        await foreach (var cliente in manager.ListAsync(cancellationToken: ct)) lista.Add(await LeerAsync(cliente, ct));
+        return [.. lista.OrderBy(a => a.Nombre, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    public async Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default) =>
+        await manager.FindByClientIdAsync(clientId, ct) is { } cliente ? await LeerAsync(cliente, ct) : null;
+
+    public bool EsDeConfiguracion(string clientId) => opciones.Value.Clientes.Any(c => c.ClientId == clientId);
+
+    public async Task<bool> BorrarAsync(string clientId, CancellationToken ct = default)
+    {
+        if (await manager.FindByClientIdAsync(clientId, ct) is not { } cliente) return false;
+        await manager.DeleteAsync(cliente, ct);
+        return true;
+    }
+
+    public async Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default)
+    {
+        var existente = await manager.FindByClientIdAsync(aplicacion.ClientId, ct);
+        var descriptor = new OpenIddictApplicationDescriptor();
+        if (existente is not null) await manager.PopulateAsync(descriptor, existente, ct); // Conserva el hash del secreto.
+        descriptor.ClientId = aplicacion.ClientId;
+        descriptor.ClientSecret = aplicacion.Confidencial ? secreto ?? descriptor.ClientSecret : null;
+        descriptor.ClientType = aplicacion.Confidencial ? ClientTypes.Confidential : ClientTypes.Public;
+        descriptor.ConsentType = aplicacion.Consentimiento ? ConsentTypes.Explicit : ConsentTypes.Implicit;
+        descriptor.DisplayName = aplicacion.Nombre.Trim();
+
+        descriptor.Permissions.Clear();
+        descriptor.Requirements.Clear();
+        descriptor.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.Endpoints.Revocation]);
+        if (aplicacion.RedirectUris.Count > 0 || aplicacion.PrimeraParte)
+        {
+            descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.EndSession,
+                Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code]);
+            // El protocolo no trata offline_access como un scope más: lo autoriza el permiso de refresco.
+            descriptor.Permissions.UnionWith(aplicacion.Scopes.Select(s => s == Aplicacion.AccesoSinConexion ? Permissions.GrantTypes.RefreshToken : Permissions.Prefixes.Scope + s));
+            descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
+        }
+        if (aplicacion.Introspeccion) descriptor.Permissions.Add(Permissions.Endpoints.Introspection);
+        if (aplicacion.PrimeraParte) descriptor.Permissions.Add(AuthorizeChallenge.Permiso);
+        if (aplicacion.ClientCredentials) descriptor.Permissions.Add(Permissions.GrantTypes.ClientCredentials);
+
+        descriptor.RedirectUris.Clear();
+        descriptor.RedirectUris.UnionWith(aplicacion.RedirectUris.Select(u => new Uri(u)));
+        descriptor.PostLogoutRedirectUris.Clear();
+        descriptor.PostLogoutRedirectUris.UnionWith(aplicacion.PostLogoutRedirectUris.Select(u => new Uri(u)));
+        descriptor.Properties[PropiedadAudiencias] = JsonSerializer.SerializeToElement(aplicacion.Audiencias);
+        descriptor.Properties[PropiedadLogout] = JsonSerializer.SerializeToElement(aplicacion.LogoutUri);
+
+        if (existente is null) await manager.CreateAsync(descriptor, ct);
+        else await manager.UpdateAsync(existente, descriptor, ct);
+    }
+
+    private async Task<Aplicacion> LeerAsync(object cliente, CancellationToken ct)
+    {
+        var d = new OpenIddictApplicationDescriptor();
+        await manager.PopulateAsync(d, cliente, ct);
+        T? Propiedad<T>(string nombre) => d.Properties.TryGetValue(nombre, out var valor) ? valor.Deserialize<T>() : default;
+        return new Aplicacion
+        {
+            ClientId = d.ClientId!, Nombre = d.DisplayName ?? d.ClientId!,
+            Confidencial = d.ClientType == ClientTypes.Confidential,
+            PrimeraParte = d.Permissions.Contains(AuthorizeChallenge.Permiso),
+            Introspeccion = d.Permissions.Contains(Permissions.Endpoints.Introspection),
+            ClientCredentials = d.Permissions.Contains(Permissions.GrantTypes.ClientCredentials),
+            Consentimiento = d.ConsentType == ConsentTypes.Explicit,
+            Scopes = [.. Aplicacion.ScopesDisponibles.Where(s => d.Permissions.Contains(s == Aplicacion.AccesoSinConexion ? Permissions.GrantTypes.RefreshToken : Permissions.Prefixes.Scope + s))],
+            RedirectUris = [.. d.RedirectUris.Select(u => u.OriginalString)],
+            PostLogoutRedirectUris = [.. d.PostLogoutRedirectUris.Select(u => u.OriginalString)],
+            Audiencias = Propiedad<string[]>(PropiedadAudiencias) ?? [],
+            LogoutUri = Propiedad<string>(PropiedadLogout)
+        };
+    }
+}

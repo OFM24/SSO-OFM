@@ -40,14 +40,24 @@ Unos tests fallan si el dominio o los casos de uso pasan a depender de la base d
 | `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword`, `/Cuenta/ApiSecret` | Páginas de usuario |
 | `/Cuenta/ActivarMfa`, `/Cuenta/Seguridad`, `/Cuenta/Sesiones` | Verificación en dos pasos, alertas y sesiones abiertas |
 | `/Cuenta/Tokens` | Crear y revocar tokens de larga duración |
+| `/Cuenta/Passkeys`, `/Cuenta/Aplicaciones` | Passkeys, y permisos dados a aplicaciones |
+| `/Admin/Aplicaciones`, `/Admin/Usuarios`, `/Admin/Auditoria` | Panel: solo rol Admin con MFA |
 | `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/logout` | OpenID Connect |
 | `POST /connect/authorize-challenge` | Usuario y contraseña a cambio de un código (solo aplicaciones propias) |
 | `POST /connect/introspect`, `POST /connect/revoke` | Validar (RFC 7662) y revocar (RFC 7009) tokens |
-| `/.well-known/openid-configuration` | Descubrimiento |
+| `/.well-known/openid-configuration`, `/.well-known/jwks.json` | Descubrimiento y claves públicas (RS256) |
 | `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa`, `/revocar-tokens` | Solo rol Admin con MFA; exigen la cabecera `X-Requested-With` |
 | `/health`, `/health/live` | Estado con la base de datos, y solo del proceso |
 
-Un usuario registrado no puede entrar hasta que un administrador lo verifica. Los clientes OIDC se definen en `Sso:Clientes`; con `ClientSecret` son confidenciales y pueden usar client credentials.
+Un usuario registrado no puede entrar hasta que un administrador lo verifica. ## Aplicaciones y permisos
+
+Las aplicaciones se dan de alta en `/Admin/Aplicaciones` o en `Sso:Clientes`. Las de la configuración se reescriben en cada arranque y no se pueden cambiar desde el panel; con `ClientSecret` son confidenciales y pueden usar client credentials.
+
+- **Secreto:** solo para aplicaciones con servidor propio. Se muestra una vez y se guarda como hash.
+- **URL de vuelta:** se comparan carácter a carácter. Sin comodines y con `https`, salvo `http` en localhost y los esquemas propios de apps móviles (`com.empresa.app:/vuelta`). Si `Sso:Clientes` tiene una que no cumple, el SSO no arranca.
+- **Scopes:** cada aplicación solo puede pedir los que tenga autorizados (`profile`, `email`, `roles`, `offline_access`).
+- **Consentimiento:** con `Consentimiento`, el usuario decide si comparte sus datos y puede retirar el permiso después. Actívalo en aplicaciones de terceros.
+- **Roles:** con el scope `roles`, el token lleva el rol global en `role` y los de esa aplicación en `roles_aplicacion`. Se crean en la ficha de la aplicación y se asignan en la del usuario.
 
 ## Obtener un JWT con usuario y contraseña
 
@@ -110,9 +120,22 @@ Para scripts e integraciones que no pueden repetir el login. El usuario los crea
 ## Seguridad
 
 - **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para administradores (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
+- **Passkeys:** permiten entrar sin contraseña ni código, con la huella, la cara o el PIN del dispositivo. Quedan ligadas al dominio del SSO: si cambia, hay que registrarlas de nuevo.
+- **Contraseñas:** Argon2id (32 MiB, 3 pasadas). Las guardadas con PBKDF2 se convierten cuando su dueño entra. Cada comprobación simultánea ocupa 32 MiB: tenlo en cuenta al ajustar `CredencialesSimultaneas`.
 - **Sesiones:** cada acceso, por web o por `authorize-challenge`, es una sesión que el usuario puede cerrar. Al cerrarla, o al salir del SSO, dejan de valer también los tokens emitidos desde ella.
+- **Refresh tokens:** de un solo uso. Si llega uno ya usado, se cierra la sesión entera y se avisa al usuario. No hay margen: una aplicación que lo envíe dos veces, por un reintento o en paralelo, obliga a volver a entrar.
+- **Cierre en las aplicaciones:** las que tengan `LogoutUri` reciben un `logout_token` firmado al cerrarse la sesión ([Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html)), con hasta 6 intentos en unos 15 minutos. Requiere `Sso:Issuer`. En las demás, un JWT que se valide sin `introspect` sirve hasta que caduca (15 minutos como máximo).
 - **Contraseñas filtradas:** se consultan en Have I Been Pwned enviando solo 5 caracteres del hash. Necesita salida a `api.pwnedpasswords.com`; si no responde, se acepta la contraseña. Se desactiva con `Sso:ComprobarPasswordsFiltradas`.
 - **Alertas:** acceso con dispositivo y red nuevos, cuenta bloqueada por fallos, cambios de contraseña o MFA, y ataque masivo. Se guardan, se muestran en `/Cuenta/Seguridad` y se envían por correo si configuras `Sso:Smtp` (`Host`, `Port`, `Remitente`, `Usuario`, `Password`). Las del sistema van a `Sso:EmailAlertas`.
+
+### Auditoría
+
+Accesos, fallos, cambios de contraseña, MFA y passkeys, sesiones cerradas y acciones de administración, con IP y dispositivo. Cada usuario ve su actividad en `/Cuenta/Seguridad`.
+
+- **No se puede modificar:** dos triggers de MySQL rechazan cambiar o borrar eventos. Con el binlog activo, crearlos exige `log_bin_trust_function_creators=1` o un usuario con más permisos; si faltan, el SSO lo avisa al arrancar.
+- **Si alguien los quita, se nota:** cada evento lleva un sello encadenado al anterior, con una clave que protege el certificado de cifrado. `/Admin/Auditoria` lo comprueba.
+- **Límite:** quien controle a la vez la base de datos y ese certificado podría rehacerla. Para evitarlo, envía además los logs a otro sistema.
+- Contiene datos personales y no se borra sola: decide su retención.
 
 ### Ataques masivos
 
@@ -150,7 +173,7 @@ Los logs contienen IP e identificadores de usuario, que son datos personales: aj
 
 ## Pendiente
 
-Emails de verificación y recuperación de contraseña, passkeys, SAML, pantallas de administración y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
+Emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
 
 ## Tests
 
