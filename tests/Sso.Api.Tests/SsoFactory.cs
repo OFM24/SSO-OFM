@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Artifact.Sso.MySql.Context;
+using Artifact.Sso.MySql.Repositories;
 using Sso.Domain;
+using Sso.Domain.Organizacion;
 using Artifact.Sso.MySql.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -9,7 +11,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Sso.Api.Adaptadores;
+using Sso.Api.Servicios;
 
 namespace Sso.Api.Tests;
 
@@ -42,6 +46,8 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureTestServices(s =>
         {
             s.AddTransient<IStartupFilter, IpDePrueba>();
+            // Los reparte entre los servidores que comparten base de datos: solo debe enviarlos el del test que los recibe.
+            s.Remove(s.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(AvisosCierre)));
             s.AddHttpClient<PasswordsFiltradas>().ConfigurePrimaryHttpMessageHandler(() => Filtraciones);
         });
     }
@@ -64,7 +70,7 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return web;
     }
 
-    /// <summary>Registra un usuario por la web y, si se pide, lo marca como verificado.</summary>
+    /// <summary>Registra un usuario por la web y, si se pide, lo verifica y lo asigna a Acme, que tiene todas las aplicaciones.</summary>
     public async Task<string> RegistrarAsync(bool verificado = true)
     {
         var nombre = "u" + Guid.NewGuid().ToString("N")[..12];
@@ -73,9 +79,36 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["NombreUsuario"] = nombre, ["Email"] = nombre + "@example.com", ["Empresa"] = "Acme", ["Password"] = Password
         });
         Assert.Contains("Cuenta creada", await respuesta.TextoAsync());
-        if (verificado) await ModificarAsync(nombre, s => s.SetProperty(u => u.Verificado, true));
+        if (!verificado) return nombre;
+        await AsignarAsync(nombre, "Acme");
+        await ModificarAsync(nombre, s => s.SetProperty(u => u.Verificado, true));
         return nombre;
     }
+
+    /// <summary>Lo pone en esa empresa, que se crea si hace falta y recibe todas las aplicaciones que haya.</summary>
+    public async Task AsignarAsync(string nombre, string razonSocial)
+    {
+        await _asignando.WaitAsync();
+        try
+        {
+            await using var db = CrearContexto();
+            var (empresas, objetos, aplicaciones) = (new EmpresaRepository(db), new ObjetoRepository(db), new AplicacionRepository(db));
+            if ((await empresas.ListarAsync()).FirstOrDefault(e => e.RazonSocial == razonSocial) is not { } empresa)
+                empresas.Agregar(empresa = new Empresa(await objetos.TipoAsync(TiposObjeto.Empresa), razonSocial));
+            var asignadas = (await aplicaciones.AsignacionesAsync(empresa.Guid)).Select(a => a.AplicacionGuid).ToHashSet();
+            foreach (var aplicacion in (await aplicaciones.ListarAsync()).Where(a => !asignadas.Contains(a.Guid)))
+                aplicaciones.Asignar(new EmpresaAplicacion(empresa.Guid, aplicacion.Guid, DateTime.UtcNow.AddMinutes(-1)));
+            await db.SaveChangesAsync();
+            var valor = NombreUsuario.Restaurar(nombre);
+            var objeto = await db.Usuarios.Where(u => u.NombreUsuario == valor).Select(u => u.ObjetoGuid).SingleAsync();
+            await db.Objetos.Where(o => o.Guid == objeto).ExecuteUpdateAsync(s => s.SetProperty(o => o.PadreGuid, empresa.ObjetoGuid));
+        }
+        finally
+        {
+            _asignando.Release();
+        }
+    }
+    private readonly SemaphoreSlim _asignando = new(1, 1);
 
     /// <summary>Activa MFA por la web y devuelve el secreto y los códigos de recuperación.</summary>
     public static async Task<(byte[] Secreto, string[] Codigos, HttpResponseMessage Respuesta)> ActivarMfaAsync(HttpClient web, string? password = null)

@@ -26,7 +26,7 @@ public static class Sesion
         [
             new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()),
             new(ClaimTypes.Name, usuario.NombreUsuario.Valor),
-            new(ClaimTypes.Role, usuario.Rol.Nombre),
+            new(ClaimTypes.Role, usuario.Rol.Codigo.ToString()),
             new(ClaimSello, usuario.SecurityStamp.ToString()),
             new(ClaimSesion, sesion.Guid.ToString())
         ], Esquema);

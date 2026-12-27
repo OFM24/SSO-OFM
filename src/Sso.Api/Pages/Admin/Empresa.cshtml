@@ -1,0 +1,44 @@
+@page "{guid:guid}"
+@model EmpresaModel
+@{ var e = Model.Ficha.Empresa; ViewData["Title"] = e.RazonSocial; ViewData["Ancho"] = true; }
+<p><a asp-page="Empresas">Todas las empresas</a></p>
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+<p>@(e.Objeto.Padre is { } padre ? $"Depende de {padre.Nombre}." : "No depende de ninguna otra.") @(e.Objeto.EstaActivo ? "Habilitada." : e.Objeto.Enabled ? "Sin efecto: está deshabilitada una empresa de la que depende." : "Deshabilitada: sus usuarios y los de sus filiales no pueden entrar.")</p>
+@if (Model.Ficha.PuedeGestionar)
+{
+    <form method="post" asp-page-handler="Cambiar">
+        <label>Razón social <input name="RazonSocial" value="@(Model.RazonSocial ?? e.RazonSocial)" maxlength="150" required /></label>
+        <label>Identificador fiscal (opcional) <input name="IdentificadorFiscal" value="@(Model.IdentificadorFiscal ?? e.IdentificadorFiscal?.Valor)" /></label>
+        <button>Guardar</button>
+    </form>
+    @if (Model.Ficha.PuedeMover)
+    {
+        <h2>Mover</h2>
+        <form method="post" asp-page-handler="Mover">
+            <label>Depende de
+                <select name="Matriz">
+                    <option value="">Ninguna</option>
+                    @foreach (var m in Model.Matrices) { <option value="@m.Guid" selected="@(m.ObjetoGuid == e.Objeto.PadreGuid)">@m.RazonSocial</option> }
+                </select>
+            </label>
+            <button>Mover con sus filiales</button>
+        </form>
+    }
+}
+@if (Model.Ficha.Aplicaciones.Count > 0)
+{
+    <h2>Aplicaciones</h2>
+    <p>Sus usuarios pueden entrar en las marcadas. Sus filiales no las heredan.</p>
+    <form method="post" asp-page-handler="Aplicaciones">
+        @foreach (var a in Model.Ficha.Aplicaciones)
+        {
+            <label class="opcion"><input type="checkbox" name="Aplicaciones" value="@a.Guid" checked="@Model.Ficha.Asignadas.Contains(a.Guid)" /> @a.Nombre <code>@a.ClientId</code> @(a.Enabled ? "" : "(deshabilitada)")</label>
+        }
+        <button>Guardar aplicaciones</button>
+    </form>
+}
+@if (Model.Ficha.PuedeGestionar)
+{
+    <h2>Estado</h2>
+    <form method="post" asp-page-handler="Habilitar"><button name="habilitar" value="@(e.Objeto.Enabled ? "false" : "true")">@(e.Objeto.Enabled ? "Deshabilitar la empresa y sus filiales" : "Habilitar")</button></form>
+}

@@ -1,29 +1,82 @@
 @page "{guid:guid}"
+@using Microsoft.AspNetCore.Authorization
+@using Sso.Domain
 @model UsuarioModel
-@{ ViewData["Title"] = $"Usuario {Model.Datos.NombreUsuario.Valor}"; ViewData["Ancho"] = true; var u = Model.Datos; }
-<p><a asp-page="Usuarios">Todos los usuarios</a> · <a asp-page="Auditoria" asp-route-usuario="@u.Guid">Su actividad</a></p>
+@inject IAuthorizationService Autorizacion
+@{
+    var (ficha, u) = (Model.Ficha, Model.Ficha.Usuario);
+    ViewData["Title"] = $"Usuario {u.NombreUsuario.Valor}";
+    ViewData["Ancho"] = true;
+    var empresa = u.Objeto.EmpresaMasCercana;
+    var asignados = ficha.RolesDeAplicacion.Select(r => r.Guid).ToHashSet();
+}
+<p><a asp-page="Usuarios">Todos los usuarios</a> @if ((await Autorizacion.AuthorizeAsync(User, nameof(Permiso.VerAuditoria))).Succeeded) { <text>· <a asp-page="Auditoria" asp-route-usuario="@u.Guid">Su actividad</a></text> }</p>
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
-<p>@u.Email.Valor, @u.Objeto.Empresa. @(u.Blocked ? "Bloqueado" : u.Verificado ? "Activo" : "Sin verificar"). Segundo factor: @(u.MfaActivo ? "sí" : "no").</p>
-<form method="post" asp-page-handler="Accion">
-    @if (!u.Verificado) { <button name="accion" value="verificar">Verificar</button> }
-    @if (u.Blocked || u.BloqueadoHasta is not null) { <button name="accion" value="desbloquear">Desbloquear</button> }
-    @if (!u.Blocked) { <button name="accion" value="bloquear">Bloquear</button> }
-    <button name="accion" value="restablecer-mfa">Restablecer segundo factor</button>
-    <button name="accion" value="revocar-tokens">Revocar tokens de larga duración</button>
-</form>
+<p>@u.Email.Valor. @(u.Blocked ? "Bloqueado" : u.Verificado ? "Activo" : "Sin verificar"). Segundo factor: @(u.MfaActivo ? "sí" : "no").</p>
+@if (ficha.PuedeGestionar)
+{
+    <form method="post" asp-page-handler="Accion">
+        @if (!u.Verificado) { <button name="accion" value="verificar">Verificar</button> }
+        @if (u.Blocked || u.BloqueadoHasta is not null) { <button name="accion" value="desbloquear">Desbloquear</button> }
+        @if (!u.Blocked) { <button name="accion" value="bloquear">Bloquear</button> }
+        <button name="accion" value="restablecer-mfa">Restablecer segundo factor</button>
+        <button name="accion" value="revocar-tokens">Revocar tokens de larga duración</button>
+    </form>
+}
+<h2>Empresa</h2>
+<p>@(empresa is null ? "Sin empresa: no puede entrar en ninguna aplicación." : $"Pertenece a {empresa.Nombre}.") @(u.EmpresaSolicitada is null ? "" : $"Al registrarse indicó: {u.EmpresaSolicitada}.") @(u.Objeto.EstaActivo ? "" : "No puede entrar: su empresa, o una de la que depende, está deshabilitada.")</p>
+@if (Model.Empresas.Count > 0)
+{
+    <form method="post" asp-page-handler="Empresa">
+        <label>Asignar a
+            <select name="Empresa" required>
+                <option value="">Elige una</option>
+                @foreach (var e in Model.Empresas) { <option value="@e.Guid" selected="@(e.ObjetoGuid == empresa?.Guid)">@e.RazonSocial</option> }
+            </select>
+        </label>
+        <button>Asignar empresa</button>
+    </form>
+}
 <h2>Roles</h2>
-<form method="post" asp-page-handler="Roles">
-    <label>Rol global
-        <select name="RolGlobal">@foreach (var r in Model.Globales) { <option value="@r.Id" selected="@(r.Id == u.RolId)">@r.Nombre</option> }</select>
-    </label>
-    @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
-    {
-        <p>En <code>@grupo.Key</code></p>
-        @foreach (var r in grupo)
+@if (!ficha.PuedeGestionar) { <p>@u.Rol.Nombre. No puedes cambiar esta cuenta.</p> }
+else
+{
+    <form method="post" asp-page-handler="Roles">
+        <label>Rol @(u.Rol.EsGlobal ? "(vale para todo)" : "(vale en su empresa y sus filiales)")
+            <select name="Rol">@foreach (var r in ficha.RolesAsignables) { <option value="@r.Codigo" selected="@(r.Guid == u.RolGuid)">@r.Nombre</option> }</select>
+        </label>
+        @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
         {
-            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@Model.Asignados.Contains(r.Guid)" /> @r.Nombre</label>
+            <p>En <code>@grupo.Key</code></p>
+            @foreach (var r in grupo)
+            {
+                <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(!ficha.AsignaRolesDeAplicacion)" /> @r.Nombre</label>
+            }
         }
+        <button>Guardar roles</button>
+    </form>
+    <p>Los tokens ya emitidos conservan los roles anteriores hasta que se renuevan, como mucho 15 minutos.</p>
+}
+<h2>Accesos a otras empresas</h2>
+<ul>
+    @foreach (var a in ficha.Accesos)
+    {
+        <li>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(DateTime.UtcNow) ? "" : " (caducado)").
+            @if (ficha.PuedeGestionar) { <form method="post" asp-page-handler="Retirar" class="linea"><input type="hidden" name="acceso" value="@a.Guid" /><button>Retirar</button></form> }
+        </li>
     }
-    <button>Guardar roles</button>
-</form>
-<p>Los tokens ya emitidos conservan los roles anteriores hasta que se renuevan, como mucho 15 minutos.</p>
+</ul>
+@if (Model.Empresas.Count > 0)
+{
+    <form method="post" asp-page-handler="Conceder">
+        <label>Rol <select name="Rol">@foreach (var r in ficha.RolesAsignables.Where(r => r.Administra && !r.EsGlobal)) { <option value="@r.Codigo">@r.Nombre</option> }</select></label>
+        <label>Empresa
+            <select name="Empresa" required>
+                <option value="">Elige una</option>
+                @foreach (var e in Model.Empresas) { <option value="@e.Guid">@e.RazonSocial</option> }
+            </select>
+        </label>
+        <label>Último día (opcional) <input type="date" name="Hasta" /></label>
+        <button>Conceder acceso</button>
+    </form>
+}

@@ -27,6 +27,7 @@ public static class Inicializador
             await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
             foreach (var cliente in opciones.Clientes)
                 await GuardarClienteAsync(servicios.GetRequiredService<IRegistroAplicaciones>(), cliente, opciones.Issuer);
+            if (opciones.Issuer is not null) await servicios.GetRequiredService<RegistrarSsoPropio>().EjecutarAsync(opciones.Issuer.AbsoluteUri);
         });
     }
 

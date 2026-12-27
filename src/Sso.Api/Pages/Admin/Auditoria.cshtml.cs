@@ -1,13 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Sso.Api.Endpoints;
 using Sso.Application;
 using Sso.Domain;
 
 namespace Sso.Api.Pages.Admin;
 
-[Authorize(AdminEndpoints.Politica)]
+[Authorize(nameof(Permiso.VerAuditoria))]
 public class AuditoriaModel(Auditoria auditoria) : PageModel
 {
     public const int PorPagina = 50;

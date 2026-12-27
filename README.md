@@ -10,7 +10,7 @@ Clona este repositorio, ArtifacrSQL-OFM y [AppConfig-OFM](https://github.com/OFM
 2. Guarda la configuración sensible fuera del repositorio, en variables de entorno (PowerShell):
 
    ```powershell
-   $env:ConnectionStrings__SsoConnection = "Server=127.0.0.1;Port=3308;Database=sso;User ID=sso;Password=<contraseña>"
+   $env:ConnectionStrings__SsoConnection = "Server=127.0.0.1;Port=3308;Database=CORE;User ID=sso;Password=<contraseña>"
    $env:SSO_ADMIN_USER = "<usuario>"
    $env:SSO_ADMIN_EMAIL = "<email>"
    $env:SSO_ADMIN_PASSWORD = "<mínimo 12 caracteres, sin el nombre de usuario>"
@@ -41,15 +41,43 @@ Unos tests fallan si el dominio o los casos de uso pasan a depender de la base d
 | `/Cuenta/ActivarMfa`, `/Cuenta/Seguridad`, `/Cuenta/Sesiones` | Verificación en dos pasos, alertas y sesiones abiertas |
 | `/Cuenta/Tokens` | Crear y revocar tokens de larga duración |
 | `/Cuenta/Passkeys`, `/Cuenta/Aplicaciones` | Passkeys, y permisos dados a aplicaciones |
-| `/Admin/Aplicaciones`, `/Admin/Usuarios`, `/Admin/Auditoria` | Panel: solo rol Admin con MFA |
+| `/Admin/Empresas`, `/Admin/Usuarios`, `/Admin/Aplicaciones`, `/Admin/Auditoria` | Panel, con MFA: cada página exige su permiso |
 | `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/logout` | OpenID Connect |
 | `POST /connect/authorize-challenge` | Usuario y contraseña a cambio de un código (solo aplicaciones propias) |
 | `POST /connect/introspect`, `POST /connect/revoke` | Validar (RFC 7662) y revocar (RFC 7009) tokens |
 | `/.well-known/openid-configuration`, `/.well-known/jwks.json` | Descubrimiento y claves públicas (RS256) |
-| `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa`, `/revocar-tokens` | Solo rol Admin con MFA; exigen la cabecera `X-Requested-With` |
+| `POST /admin/usuarios/{guid}/verificar`, `/bloquear`, `/desbloquear`, `/restablecer-mfa`, `/revocar-tokens` | Permiso `GestionarUsuarios` sobre ese usuario, y MFA; exigen la cabecera `X-Requested-With` |
 | `/health`, `/health/live` | Estado con la base de datos, y solo del proceso |
 
-Un usuario registrado no puede entrar hasta que un administrador lo verifica.
+Un usuario registrado no puede entrar hasta que un administrador lo verifica, ni usar ninguna aplicación hasta que le asigna una empresa.
+
+## Empresas, roles y permisos
+
+La base de datos se llama `CORE` y guarda el árbol de empresas, los usuarios y sus permisos. El modelo está descrito en [ArtifacrSQL-OFM](https://github.com/OFM24/ArtifacrSQL-OFM).
+
+| Rol | Vale en | Puede |
+| --- | --- | --- |
+| `Admin` | Todo | Todo |
+| `AdminEmpresa` | Su empresa y sus filiales | Ver y gestionar usuarios y empresas |
+| `Usuario` | | Entrar en las aplicaciones de su empresa |
+
+- **Accesos:** en la ficha de un usuario se le puede dar además un rol en otra empresa, con fecha de fin opcional.
+- **Límites:** nadie puede dar un rol con permisos que no tiene ni administrar a quien tenga más que él. Lo que está fuera de su rama le aparece como inexistente.
+- **Aplicaciones:** un usuario solo entra en las que tiene asignadas su empresa. **Una aplicación nueva no la tiene ninguna:** asígnala en la ficha de cada empresa. Las filiales no heredan las de su matriz.
+- **Al quitar una aplicación o deshabilitar una empresa**, los usuarios ya no pueden renovar sus tokens. Si se quita la aplicación, el JWT que ya tengan sirve hasta que caduca (15 minutos como máximo).
+- **En el token**, con el scope `profile`, viajan `empresa` (razón social) y `empresa_id` (GUID). Usa `empresa_id` para comparar: el nombre puede cambiar o repetirse.
+
+El primer administrador se crea en la empresa `SSO`, o en la que indique `SSO_ADMIN_EMPRESA`.
+
+### Pasar una base existente a `CORE`
+
+MySQL no puede renombrar una base de datos. Con el SSO parado, copia los datos y cambia `Database` en la cadena de conexión. Guarda `sso.sql` como copia de seguridad: al arrancar, los scripts convierten los datos y la versión anterior deja de servir.
+
+```bash
+mysqldump -u root -p --single-transaction --triggers sso > sso.sql
+mysql -u root -p -e "CREATE DATABASE CORE CHARACTER SET utf8mb4; GRANT ALL ON CORE.* TO 'sso'@'%'"
+mysql -u root -p CORE < sso.sql
+```
 
 ## Aplicaciones y permisos
 
@@ -59,7 +87,7 @@ Las aplicaciones se dan de alta en `/Admin/Aplicaciones` o en `Sso:Clientes`. La
 - **URL de vuelta:** se comparan carácter a carácter. Sin comodines y con `https`, salvo `http` en localhost y los esquemas propios de apps móviles (`com.empresa.app:/vuelta`). Si `Sso:Clientes` tiene una que no cumple, el SSO no arranca.
 - **Scopes:** cada aplicación solo puede pedir los que tenga autorizados (`profile`, `email`, `roles`, `offline_access`).
 - **Consentimiento:** con `Consentimiento`, el usuario decide si comparte sus datos y puede retirar el permiso después. Actívalo en aplicaciones de terceros.
-- **Roles:** con el scope `roles`, el token lleva el rol global en `role` y los de esa aplicación en `roles_aplicacion`. Se crean en la ficha de la aplicación y se asignan en la del usuario.
+- **Roles:** con el scope `roles`, el token lleva el rol del usuario en `role` y los de esa aplicación en `roles_aplicacion`. Se crean en la ficha de la aplicación y se asignan en la del usuario.
 
 ## Obtener un JWT con usuario y contraseña
 
@@ -102,7 +130,7 @@ El `ClientSecret` de `mi-api` es obligatorio y va fuera del repositorio, por eje
 
 | Error de `authorize-challenge` | Significado |
 | --- | --- |
-| `access_denied` | Credenciales incorrectas, o cuenta bloqueada o sin verificar |
+| `access_denied` | Credenciales incorrectas, cuenta bloqueada o sin verificar, o aplicación no asignada a su empresa |
 | `insufficient_authorization` | El usuario tiene MFA: repite la petición añadiendo `otp` con su código |
 | `redirect_to_web` | Contraseña fuera de vigencia, o administrador sin MFA: debe resolverlo en la web |
 | `unauthorized_client` | El cliente no tiene `PrimeraParte` |
@@ -117,7 +145,7 @@ Para scripts e integraciones que no pueden repetir el login. El usuario los crea
 - **La API los valida en `/connect/introspect`**, igual que los demás. No sirven en otros endpoints ni en otra API. La respuesta incluye `token_larga_duracion`, para poder negarles operaciones delicadas.
 - **Dejan de valer** al caducar, al revocarlos, o si un administrador bloquea la cuenta o restablece su segundo factor. En los dos últimos casos se revocan: no reviven al desbloquear.
 - **Siguen valiendo** al cambiar o caducar la contraseña y al cerrar sesiones; el aviso de cambio de contraseña recuerda cuántos quedan activos.
-- Cada usuario puede tener 10 y recibe una alerta por cada uno que se crea. Las APIs disponibles son los clientes con `Introspeccion`.
+- Cada usuario puede tener 10 y recibe una alerta por cada uno que se crea. Las APIs disponibles son los clientes con `Introspeccion` que tenga asignados su empresa.
 
 ## Seguridad
 
@@ -174,13 +202,13 @@ En el panel de AppConfig, crea el proyecto `sso`, publica estos valores en el en
 
 | Clave | Tipo | Valor |
 | --- | --- | --- |
-| `ConnectionStrings:SsoConnection` | Secreto | `Server=mysql;Database=sso;User ID=sso;Password=<contraseña>` |
+| `ConnectionStrings:SsoConnection` | Secreto | `Server=mysql;Database=CORE;User ID=sso;Password=<contraseña>` |
 | `ConnectionStrings:Redis` | Texto | `redis:6379` |
 | `Sso:Issuer` | Texto | `https://sso.example.com/` |
 | `Sso:AplicarMigraciones` | Texto | `true` |
 | `Sso:Proxies` | JSON | `["172.16.0.0/12"]` |
 | `Sso:CertificadoFirma:Pfx`, `Sso:CertificadoCifrado:Pfx` | Secreto | Contenido de `firma.b64` y `cifrado.b64` |
-| `SSO_ADMIN_USER`, `SSO_ADMIN_EMAIL` | Texto | Primer administrador |
+| `SSO_ADMIN_USER`, `SSO_ADMIN_EMAIL`, `SSO_ADMIN_EMPRESA` | Texto | Primer administrador y su empresa |
 | `SSO_ADMIN_PASSWORD` | Secreto | Mínimo 12 caracteres. Quítalo después del primer acceso |
 
 Y los que quieras cambiar de la sección `Sso`: `Sso:Clientes` (JSON), `Sso:Smtp:Host`, `Sso:Smtp:Password` (Secreto)...
@@ -211,7 +239,7 @@ El `Dockerfile` descarga ArtifacrSQL-OFM y AppConfig-OFM en el commit que tiene 
 
 ## Pendiente
 
-Emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
+Iniciar sesión con otro SSO (el modelo ya guarda sus identidades y tokens), emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
 
 ## Tests
 
