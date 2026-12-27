@@ -1,6 +1,6 @@
 @page
 @model LoginModel
-@{ ViewData["Title"] = "Iniciar sesión"; }
+@{ ViewData["Title"] = "Iniciar sesión"; ViewData["Foco"] = true; }
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl" />
@@ -11,7 +11,7 @@
 <form method="post" data-passkey="acceso" hidden>
     <input type="hidden" asp-for="ReturnUrl" />
     <p class="error" role="alert"></p>
-    <button>Entrar con una passkey</button>
+    <button class="sec">Entrar con una passkey</button>
 </form>
-<p><a asp-page="Registro">Crear cuenta</a> · <a asp-page="CambiarPassword">Cambiar contraseña</a></p>
-<script src="/passkeys.js" defer></script>
+<p class="pie"><a asp-page="Registro">Crear cuenta</a> · <a asp-page="CambiarPassword">Cambiar contraseña</a></p>
+<script src="~/passkeys.js" asp-append-version="true" defer></script>

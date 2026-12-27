@@ -1,13 +1,14 @@
 @page
 @model AuditoriaModel
-@{ ViewData["Title"] = "Auditoría"; ViewData["Ancho"] = true; }
-<p><a asp-page="/Index">Inicio</a></p>
+@{ ViewData["Title"] = "Auditoría"; }
 @if (Model.Comprobada)
 {
     @if (Model.Alterado is null) { <p role="status">El registro está intacto.</p> }
     else { <p class="error" role="alert">El registro se ha alterado: el evento @Model.Alterado no coincide con su sello o falta.</p> }
 }
-<form method="post"><button>Comprobar que nadie lo ha modificado</button></form>
+<form method="post"><button class="sec">Comprobar que nadie lo ha modificado</button></form>
+@if (Model.Usuario is not null) { <p class="pie">Solo se muestra la actividad de un usuario. <a href="@Url.Page("Auditoria")">Ver toda</a></p> }
+<div class="tabla">
 <table>
     <thead><tr><th>N.º</th><th>Fecha (UTC)</th><th>Evento</th><th>Usuario</th><th>Origen</th></tr></thead>
     <tbody>
@@ -16,11 +17,12 @@
         <tr>
             <td>@e.Id</td>
             <td>@e.Fecha.ToString("yyyy-MM-dd HH:mm:ss")</td>
-            <td>@e.Tipo @e.Resultado @(e.Detalle is null ? "" : $"({e.Detalle})") @if (e.ActorGuid is { } actor) { <br /><small>por <a asp-page="Usuario" asp-route-guid="@actor">@actor</a></small> }</td>
-            <td>@if (e.UsuarioGuid is { } guid) { <a asp-page="Usuario" asp-route-guid="@guid">@guid</a> }</td>
-            <td>@e.Ip<br /><small>@(e.Dispositivo is null ? "" : Sso.Domain.ContextoAcceso.DescribirDispositivo(e.Dispositivo))</small></td>
+            <td><div>@e.Tipo @e.Resultado @(e.Detalle is null ? "" : $"({e.Detalle})") @if (e.ActorGuid is { } actor) { <br /><small>por <a asp-page="Usuario" asp-route-guid="@actor" title="@actor">@actor.ToString()[..8]</a></small> }</div></td>
+            <td>@if (e.UsuarioGuid is { } guid) { <a asp-page="Usuario" asp-route-guid="@guid" title="@guid">@guid.ToString()[..8]</a> }</td>
+            <td><div>@e.Ip<br /><small>@(e.Dispositivo is null ? "" : Sso.Domain.ContextoAcceso.DescribirDispositivo(e.Dispositivo))</small></div></td>
         </tr>
     }
     </tbody>
 </table>
-@if (Model.Eventos.Count == AuditoriaModel.PorPagina) { <p><a asp-page="Auditoria" asp-route-usuario="@Model.Usuario" asp-route-antesDe="@Model.Eventos[^1].Id">Anteriores</a></p> }
+</div>
+@if (Model.Eventos.Count == AuditoriaModel.PorPagina) { <p><a class="boton sec" asp-page="Auditoria" asp-route-usuario="@Model.Usuario" asp-route-antesDe="@Model.Eventos[^1].Id">Anteriores</a></p> }

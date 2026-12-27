@@ -5,14 +5,15 @@
 {
     <p role="status">Verificación en dos pasos activada.</p>
     <partial name="_CodigosRecuperacion" model="Model.Codigos" />
-    <p><a href="@Model.Destino">Continuar</a></p>
+    <p><a class="boton" href="@Model.Destino">Continuar</a></p>
     return;
 }
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
-<ol>
+<ol class="pasos">
     <li>Escanea este código con Google Authenticator, Microsoft Authenticator o similar.
-        <div>@Html.Raw(Model.Qr)</div>
-        Si no puedes escanearlo, escribe esta clave: <code id="clave">@Model.Clave</code></li>
+        <div class="qr">@Html.Raw(Model.Qr)</div>
+        Si no puedes escanearlo, escribe esta clave:
+        <div class="secreto"><code data-copiar id="clave">@Model.Clave</code></div></li>
     <li>Escribe el código de 6 dígitos que aparece en la aplicación.</li>
 </ol>
 <form method="post">

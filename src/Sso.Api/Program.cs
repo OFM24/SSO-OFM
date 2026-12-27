@@ -194,7 +194,11 @@ app.Use((http, siguiente) =>
     http.Response.Headers.XContentTypeOptions = "nosniff";
     return siguiente(http);
 });
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Las páginas los piden con ?v=<hash>: se guardan y no gastan el límite de peticiones en cada visita.
+    OnPrepareResponse = c => { if (c.Context.Request.Query.ContainsKey("v")) c.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"; }
+});
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();

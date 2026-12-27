@@ -1,7 +1,8 @@
 @page
 @model AplicacionesModel
-@{ ViewData["Title"] = "Aplicaciones"; ViewData["Ancho"] = true; }
-<p><a asp-page="Aplicacion">Registrar una aplicación</a> · <a asp-page="/Index">Inicio</a></p>
+@{ ViewData["Title"] = "Aplicaciones"; }
+<p><a class="boton" asp-page="Aplicacion">Registrar una aplicación</a></p>
+<div class="tabla">
 <table>
     <thead><tr><th>Nombre</th><th>client_id</th><th>Tipo</th><th>Origen</th></tr></thead>
     <tbody>
@@ -16,3 +17,4 @@
     }
     </tbody>
 </table>
+</div>
