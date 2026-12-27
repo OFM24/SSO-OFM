@@ -44,6 +44,9 @@
 </form>
 @if (Model.Id is not null)
 {
+    <h2>Acceso</h2>
+    <p>@(Model.Habilitada ? "Pueden entrar los usuarios de las empresas que la tengan asignada. Se asigna en la ficha de cada empresa." : "Está deshabilitada: no puede entrar ningún usuario.")</p>
+    <form method="post" asp-page-handler="Habilitar"><button name="habilitar" value="@(Model.Habilitada ? "false" : "true")">@(Model.Habilitada ? "Deshabilitar" : "Habilitar")</button></form>
     <h2>Roles</h2>
     <p>Viajan en el claim <code>roles_aplicacion</code> de los tokens de esta aplicación. Se asignan en la ficha de cada usuario.</p>
     <ul>

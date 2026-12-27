@@ -2,6 +2,7 @@ using System.Security.Cryptography.X509Certificates;
 using Artifact.Sso.MySql;
 using Artifact.Sso.MySql.Context;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Sso.Api;
@@ -123,11 +124,14 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
     o.ExpireTimeSpan = TimeSpan.FromMinutes(10);
     o.SlidingExpiration = false;
 });
-servicios.AddAuthorizationBuilder().AddPolicy(AdminEndpoints.Politica, p =>
-{
-    p.RequireRole(Rol.Admin);
-    if (cuentas.MfaObligatorioAdmin) p.RequireClaim(Sesion.ClaimMfa);
-});
+servicios.AddScoped<IAuthorizationHandler, AutorizacionPermisos>();
+var autorizacion = servicios.AddAuthorizationBuilder();
+foreach (var permiso in Enum.GetValues<Permiso>()) // Una política por permiso, con su nombre.
+    autorizacion.AddPolicy(permiso.ToString(), p =>
+    {
+        p.RequireAuthenticatedUser().AddRequirements(new RequierePermiso(permiso));
+        if (cuentas.MfaObligatorioAdmin) p.RequireClaim(Sesion.ClaimMfa);
+    });
 
 servicios.AddOpenIddict()
     // MySQL no admite el SQL de las operaciones masivas (DELETE con LIMIT en una subconsulta).
@@ -146,7 +150,7 @@ servicios.AddOpenIddict()
         o.AllowAuthorizationCodeFlow().RequireProofKeyForCodeExchange().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         o.Configure(c => c.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain)); // Solo S256.
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
-        o.RegisterClaims(Claims.Name, Claims.Email, Claims.Role, ConnectEndpoints.ClaimRolesAplicacion, Sesion.ClaimSesion);
+        o.RegisterClaims(Claims.Name, Claims.Email, Claims.Role, ConnectEndpoints.ClaimRolesAplicacion, EmisorTokens.ClaimEmpresa, EmisorTokens.ClaimEmpresaId, Sesion.ClaimSesion);
         o.AddEventHandler<HandleConfigurationRequestContext>(h => h.UseInlineHandler(contexto =>
         {
             contexto.Metadata["backchannel_logout_supported"] = true;

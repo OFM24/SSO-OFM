@@ -17,6 +17,7 @@ public static class ConnectEndpoints
     public const string ClaimRolesAplicacion = "roles_aplicacion";
     /// <summary>Lo añade la pantalla de consentimiento cuando el usuario dice que no.</summary>
     public const string ConsentimientoDenegado = "sso_denegado";
+    private const string SinAcceso = "The company of the user has no access to this application.";
     private const string Servidor = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
 
     public static void MapConnect(this IEndpointRouteBuilder app)
@@ -32,7 +33,7 @@ public static class ConnectEndpoints
         }).DisableAntiforgery();
     }
 
-    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, Consentimientos consentimientos, EmisorTokens emisor)
+    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, Consentimientos consentimientos, EmisorTokens emisor)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
@@ -46,6 +47,7 @@ public static class ConnectEndpoints
         }
 
         var aplicacion = (await aplicaciones.ObtenerAsync(peticion.ClientId!, http.RequestAborted))!;
+        if (await acceso.EmpresaConAccesoAsync(valida.Usuario, aplicacion.ClientId, http.RequestAborted) is not { } empresa) return Rechazar(Errors.AccessDenied, SinAcceso);
         string? autorizacion = null;
         if (aplicacion.Consentimiento)
         {
@@ -56,7 +58,7 @@ public static class ConnectEndpoints
                     ? Rechazar(Errors.ConsentRequired, "Se requiere el consentimiento del usuario.")
                     : Results.Redirect("/Cuenta/Consentimiento" + QueryString.Create("returnUrl", Repetir(http, PromptValues.Consent)));
         }
-        return Results.SignIn(await emisor.CrearAsync(valida, aplicacion.ClientId, peticion.GetScopes(), autorizacion, http.RequestAborted), authenticationScheme: Servidor);
+        return Results.SignIn(await emisor.CrearAsync(valida, empresa, aplicacion.ClientId, peticion.GetScopes(), autorizacion, http.RequestAborted), authenticationScheme: Servidor);
     }
 
     /// <summary>La misma petición como URL, sin el valor de 'prompt' ya atendido para no volver a pedirlo al regresar.</summary>
@@ -70,7 +72,7 @@ public static class ConnectEndpoints
     }
 
     /// <summary>Cambia usuario y contraseña por un código de un solo uso, que se canjea en /connect/token con PKCE.</summary>
-    private static async Task<IResult> AutorizarConPasswordAsync(HttpContext http, IniciarSesion login, IOpenIddictApplicationManager clientes, EmisorTokens emisor)
+    private static async Task<IResult> AutorizarConPasswordAsync(HttpContext http, IniciarSesion login, AccesoAplicaciones acceso, IOpenIddictApplicationManager clientes, EmisorTokens emisor)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var cliente = (await clientes.FindByClientIdAsync(peticion.ClientId!, http.RequestAborted))!;
@@ -87,7 +89,9 @@ public static class ConnectEndpoints
         // OAuth exige ASCII en error_description. El estado de la cuenta solo llega aquí si la contraseña era correcta.
         return estado switch
         {
-            ResultadoAcceso.Permitido => Results.SignIn(await emisor.CrearAsync(new SesionValida(usuario!, sesion!), peticion.ClientId!, peticion.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor),
+            ResultadoAcceso.Permitido when await acceso.EmpresaConAccesoAsync(usuario!, peticion.ClientId!, http.RequestAborted) is { } empresa =>
+                Results.SignIn(await emisor.CrearAsync(new SesionValida(usuario!, sesion!), empresa, peticion.ClientId!, peticion.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor),
+            ResultadoAcceso.Permitido or ResultadoAcceso.AplicacionNoAsignada => Rechazar(Errors.AccessDenied, SinAcceso),
             ResultadoAcceso.PasswordNoVigente => Rechazar(AuthorizeChallenge.RedirectToWeb, "The password must be changed on the web."),
             ResultadoAcceso.MfaRequerido => Rechazar(AuthorizeChallenge.FaltaAutorizacion, "Repeat the request with the otp parameter."),
             ResultadoAcceso.MfaPorActivar => Rechazar(AuthorizeChallenge.RedirectToWeb, "A second factor must be set up on the web."),
@@ -97,7 +101,7 @@ public static class ConnectEndpoints
         };
     }
 
-    private static async Task<IResult> TokenAsync(HttpContext http, Sesiones sesiones, EmisorTokens emisor)
+    private static async Task<IResult> TokenAsync(HttpContext http, Sesiones sesiones, AccesoAplicaciones acceso, EmisorTokens emisor)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         if (peticion.IsClientCredentialsGrantType())
@@ -109,9 +113,10 @@ public static class ConnectEndpoints
         var previo = (await http.AuthenticateAsync(Servidor)).Principal;
         var valida = await sesiones.ValidarAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), previo?.GetClaim(Sesion.ClaimSesion),
             previo?.HasScope(Scopes.OfflineAccess) == true ? SesionUsuario.VigenciaTokens : null, http.RequestAborted);
-        return valida is null
-            ? Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.")
-            : Results.SignIn(await emisor.CrearAsync(valida, peticion.ClientId!, previo!.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor);
+        if (valida is null) return Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.");
+        return await acceso.EmpresaConAccesoAsync(valida.Usuario, peticion.ClientId!, http.RequestAborted) is not { } empresa
+            ? Rechazar(Errors.InvalidGrant, SinAcceso)
+            : Results.SignIn(await emisor.CrearAsync(valida, empresa, peticion.ClientId!, previo!.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor);
     }
 
     private static async Task<IResult> UserInfoAsync(HttpContext http)

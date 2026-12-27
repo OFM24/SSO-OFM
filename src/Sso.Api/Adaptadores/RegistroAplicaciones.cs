@@ -4,12 +4,13 @@ using OpenIddict.Abstractions;
 using Sso.Api.Servicios;
 using Sso.Application;
 using Sso.Application.Puertos;
+using Sso.Domain.Puertos;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Sso.Api.Adaptadores;
 
 /// <summary>Traduce entre <see cref="Aplicacion"/> y los clientes de OpenIddict, que guarda el secreto como hash.</summary>
-public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IOptions<SsoOptions> opciones) : IRegistroAplicaciones
+public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplicacionRepository asignables, IOptions<SsoOptions> opciones) : IRegistroAplicaciones
 {
     private const string PropiedadAudiencias = "sso:audiencias";
     private const string PropiedadLogout = "sso:logout_uri";
@@ -68,6 +69,7 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IOption
 
         if (existente is null) await manager.CreateAsync(descriptor, ct);
         else await manager.UpdateAsync(existente, descriptor, ct);
+        await asignables.RegistrarAsync(aplicacion.ClientId, aplicacion.Nombre, ct); // Para poder asignarla a empresas.
     }
 
     private async Task<Aplicacion> LeerAsync(object cliente, CancellationToken ct)

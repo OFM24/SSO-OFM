@@ -15,7 +15,7 @@ public class GestionMfa(SegundoFactor mfa, VerificadorCredenciales credenciales,
 
     public Task<int> CodigosDisponiblesAsync(Usuario usuario, CancellationToken ct = default) => seguridad.CodigosDisponiblesAsync(usuario.Guid, ct);
 
-    public bool PuedeDesactivar(Usuario usuario) => !(opciones.Value.MfaObligatorioAdmin && usuario.EsAdministrador);
+    public bool PuedeDesactivar(Usuario usuario) => !(opciones.Value.MfaObligatorioAdmin && usuario.Rol.Administra);
 
     /// <param name="sesion">Sesión actual, o null si el usuario está a mitad del login y ya acertó la contraseña.</param>
     public async Task<ResultadoActivacion> ActivarAsync(Usuario usuario, SesionUsuario? sesion, string password, string codigo, ContextoAcceso contexto, CancellationToken ct = default)
