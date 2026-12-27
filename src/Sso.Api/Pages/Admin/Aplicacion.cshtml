@@ -1,0 +1,66 @@
+@page "{id?}"
+@using Sso.Application
+@using Sso.Domain
+@model AplicacionModel
+@{
+    ViewData["Title"] = Model.Id is null ? "Registrar una aplicación" : $"Aplicación {Model.Id}";
+    ViewData["Ancho"] = true;
+}
+<p><a asp-page="Aplicaciones" asp-route-id="">Todas las aplicaciones</a></p>
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+@if (Model.Secreto is not null)
+{
+    <p role="status">Copia ahora el <code>client_secret</code> de <strong>@Model.ClientId</strong>: no se volverá a mostrar.</p>
+    <p><code id="secreto">@Model.Secreto</code></p>
+}
+@if (Model.SoloLectura) { <p>Se define en <code>Sso:Clientes</code>, en la configuración del SSO, y solo se puede cambiar allí. Los roles sí se administran aquí.</p> }
+<form method="post" asp-page-handler="Guardar">
+    <fieldset disabled="@Model.SoloLectura">
+        <label>client_id <input name="ClientId" value="@Model.ClientId" maxlength="100" readonly="@(Model.Id is not null)" required /></label>
+        <label>Nombre <input name="Nombre" value="@Model.Nombre" maxlength="100" required /></label>
+        <label class="opcion"><input type="checkbox" name="Confidencial" value="true" checked="@Model.Confidencial" /> Tiene servidor propio y puede guardar un secreto</label>
+        <label class="opcion"><input type="checkbox" name="Consentimiento" value="true" checked="@Model.Consentimiento" /> Pedir permiso al usuario (recomendado si es de terceros)</label>
+        <label class="opcion"><input type="checkbox" name="PrimeraParte" value="true" checked="@Model.PrimeraParte" /> Es propia y puede enviar usuario y contraseña a <code>authorize-challenge</code></label>
+        <label class="opcion"><input type="checkbox" name="Introspeccion" value="true" checked="@Model.Introspeccion" /> Es una API y valida tokens (requiere secreto)</label>
+        <label class="opcion"><input type="checkbox" name="ClientCredentials" value="true" checked="@Model.ClientCredentials" /> Puede pedir tokens en su propio nombre (requiere secreto)</label>
+        <label>URL de vuelta tras el login, una por línea. Se comparan carácter a carácter <textarea name="RedirectUris" rows="3">@Model.RedirectUris</textarea></label>
+        <label>URL de vuelta tras cerrar sesión, una por línea <textarea name="PostLogoutRedirectUris" rows="2">@Model.PostLogoutRedirectUris</textarea></label>
+        <label>URL que recibe el aviso de cierre de sesión (opcional) <input name="LogoutUri" value="@Model.LogoutUri" /></label>
+        <p>Scopes autorizados</p>
+        @foreach (var s in Aplicacion.ScopesDisponibles)
+        {
+            <label class="opcion"><input type="checkbox" name="Scopes" value="@s" checked="@Model.Scopes.Contains(s)" /> <code>@s</code></label>
+        }
+        @if (Model.Apis.Count > 0)
+        {
+            <p>APIs a las que puede llamar</p>
+            @foreach (var a in Model.Apis)
+            {
+                <label class="opcion"><input type="checkbox" name="Audiencias" value="@a.ClientId" checked="@Model.Audiencias.Contains(a.ClientId)" /> @a.Nombre</label>
+            }
+        }
+        @if (!Model.SoloLectura) { <button>Guardar</button> }
+    </fieldset>
+</form>
+@if (Model.Id is not null)
+{
+    <h2>Roles</h2>
+    <p>Viajan en el claim <code>roles_aplicacion</code> de los tokens de esta aplicación. Se asignan en la ficha de cada usuario.</p>
+    <ul>
+        @foreach (var r in Model.Roles)
+        {
+            <li>@r.Nombre <form method="post" asp-page-handler="BorrarRol" class="linea"><input type="hidden" name="rol" value="@r.Guid" /><button>Borrar</button></form></li>
+        }
+    </ul>
+    <form method="post" asp-page-handler="CrearRol">
+        <label>Rol nuevo <input name="NombreRol" maxlength="@RolAplicacion.NombreMaximo" required /></label>
+        <button>Crear rol</button>
+    </form>
+    @if (!Model.SoloLectura)
+    {
+        <h2>Operaciones delicadas</h2>
+        @if (Model.Confidencial) { <form method="post" asp-page-handler="RenovarSecreto" class="linea"><button>Renovar el secreto</button></form> }
+        <form method="post" asp-page-handler="Borrar" class="linea"><button>Borrar la aplicación</button></form>
+        <p>Renovar el secreto anula el actual al momento. Borrar la aplicación invalida sus tokens.</p>
+    }
+}

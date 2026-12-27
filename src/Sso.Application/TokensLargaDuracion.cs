@@ -8,13 +8,14 @@ namespace Sso.Application;
 public record TokenValido(Usuario Usuario, TokenLargaDuracion Token);
 
 /// <summary>Creación, validación y revocación de tokens de hasta 2 años.</summary>
-public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usuarios, ICatalogoApis apis, VerificadorCredenciales credenciales,
-    Alertas alertas, TimeProvider reloj, ILogger<TokensLargaDuracion> log)
+public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usuarios, IRegistroAplicaciones aplicaciones, VerificadorCredenciales credenciales,
+    Alertas alertas, Auditoria auditoria, TimeProvider reloj, ILogger<TokensLargaDuracion> log)
 {
     /// <summary>Tiempo que se conservan los caducados y revocados, por si hay que investigar un incidente.</summary>
     public static readonly TimeSpan Retencion = TimeSpan.FromDays(180);
 
-    public IReadOnlyList<ApiDisponible> Apis => apis.Listar();
+    /// <summary>APIs para las que se pueden pedir: las que saben validarlos.</summary>
+    public async Task<IReadOnlyList<Aplicacion>> ApisAsync(CancellationToken ct = default) => [.. (await aplicaciones.ListarAsync(ct)).Where(a => a.Introspeccion)];
 
     public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => tokens.VigentesAsync(usuario, ct);
 
@@ -23,7 +24,7 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
         ContextoAcceso contexto, CancellationToken ct = default)
     {
         if (!usuario.MfaActivo) return ("Activa la verificación en dos pasos para poder crear tokens.", null);
-        if (Apis.All(a => a.Id != api)) return ("Elige una API de la lista.", null);
+        if ((await ApisAsync(ct)).All(a => a.ClientId != api)) return ("Elige una API de la lista.", null);
         if ((await tokens.VigentesAsync(usuario.Guid, ct)).Count >= TokenLargaDuracion.MaximoPorUsuario)
             return ($"No puedes tener más de {TokenLargaDuracion.MaximoPorUsuario} tokens. Revoca alguno que ya no uses.", null);
         TokenLargaDuracion token;
@@ -40,7 +41,7 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
         if (await credenciales.ConfirmarIdentidadAsync(usuario, password, codigo, contexto, ct) is { } error) return (error, null);
 
         tokens.Agregar(token);
-        await tokens.GuardarAsync(ct);
+        await auditoria.RegistrarAsync(TipoEvento.TokenCreado, usuario.Guid, contexto, $"{token.Guid} para {api}, hasta {token.Expira:yyyy-MM-dd}.", ct: ct); // Guarda también el token.
         log.LogInformation("Token {TokenGuid} creado por {UsuarioGuid} para {Api}, caduca {Expira:yyyy-MM-dd}", token.Guid, usuario.Guid, api, token.Expira);
         await alertas.CrearAsync(TipoAlerta.TokenCreado, usuario, contexto.Ip,
             $"Se ha creado el token \"{token.Nombre}\" para {api}, válido hasta el {token.Expira:yyyy-MM-dd}.", ct);
@@ -57,13 +58,19 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
         return new TokenValido(usuario, token);
     }
 
-    public async Task RevocarAsync(Guid token, Guid usuario, CancellationToken ct = default)
+    public async Task RevocarAsync(Guid token, Guid usuario, ContextoAcceso contexto, CancellationToken ct = default)
     {
-        if (await tokens.RevocarAsync(token, usuario, ct)) log.LogInformation("Token {TokenGuid} revocado por {UsuarioGuid}", token, usuario);
+        if (!await tokens.RevocarAsync(token, usuario, ct)) return;
+        await auditoria.RegistrarAsync(TipoEvento.TokenRevocado, usuario, contexto, $"{token}.", ct: ct);
+        log.LogInformation("Token {TokenGuid} revocado por {UsuarioGuid}", token, usuario);
     }
 
-    public async Task RevocarTodosAsync(Guid usuario, CancellationToken ct = default) =>
-        log.LogInformation("{Revocados} tokens revocados de {UsuarioGuid}", await tokens.RevocarTodosAsync(usuario, ct), usuario);
+    public async Task RevocarTodosAsync(Guid usuario, ContextoAcceso contexto, CancellationToken ct = default)
+    {
+        var revocados = await tokens.RevocarTodosAsync(usuario, ct);
+        await auditoria.RegistrarAsync(TipoEvento.TokenRevocado, usuario, contexto, $"Todos: {revocados}.", ct: ct);
+        log.LogInformation("{Revocados} tokens revocados de {UsuarioGuid}", revocados, usuario);
+    }
 
     public Task<int> BorrarAntiguosAsync(CancellationToken ct = default) => tokens.BorrarAnterioresAsync(reloj.Ahora() - Retencion, ct);
 }

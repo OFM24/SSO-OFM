@@ -187,4 +187,85 @@ public class CasosDeUsoTests
         _reloj.Momento = emitido.AddYears(2);
         Assert.Null(await tokens.ValidarAsync(valor!));
     }
+
+    [Fact]
+    public async Task Al_entrar_se_renueva_un_hash_antiguo_sin_cerrar_sesiones()
+    {
+        var usuario = await CrearAsync();
+        var sello = usuario.SecurityStamp;
+        _falsos.PrefijoHash = "nuevo:";
+        await LoginAsync("incorrecta");
+        Assert.StartsWith("hash:", usuario.PasswordHash);
+        Assert.Equal(ResultadoAcceso.Permitido, (await LoginAsync()).Estado);
+        Assert.Equal(("nuevo:" + Password, sello), (usuario.PasswordHash, usuario.SecurityStamp));
+    }
+
+    [Fact]
+    public async Task Reutilizar_un_refresh_token_cierra_la_sesion_y_avisa_una_vez()
+    {
+        var usuario = await CrearAsync();
+        var sesion = (await LoginAsync()).Sesion!;
+        for (var i = 0; i < 2; i++) await Caso<Sesiones>().CerrarPorReutilizacionAsync(usuario.Guid.ToString(), sesion.Guid.ToString(), Casa);
+        Assert.Empty(_falsos.Sesiones);
+        Assert.Equal(TipoAlerta.RefreshTokenReutilizado, Assert.Single(_falsos.Alertas).Tipo);
+        Assert.Single(_falsos.Eventos, e => e.Tipo == TipoEvento.RefreshTokenReutilizado);
+    }
+
+    [Fact]
+    public async Task Una_passkey_abre_sesion_con_dos_factores_salvo_cuenta_bloqueada_o_contador_repetido()
+    {
+        var usuario = await CrearAsync(administrador: true); // Obligado a tener segundo factor: la passkey lo cumple.
+        var passkey = new Passkey(usuario.Guid, "móvil", [1], [2], 0, _reloj.Momento.UtcDateTime);
+        var login = Caso<IniciarSesion>();
+        Assert.True((await login.ConPasskeyAsync(passkey, 1, Casa)).Sesion!.Mfa);
+        Assert.Null((await login.ConPasskeyAsync(passkey, 0, Casa)).Sesion);
+        usuario.Bloquear();
+        Assert.Equal((ResultadoAcceso.Bloqueado, null), ((await login.ConPasskeyAsync(passkey, 2, Casa)).Estado, (await login.ConPasskeyAsync(passkey, 3, Casa)).Sesion));
+    }
+
+    [Fact]
+    public async Task Un_administrador_asigna_roles_pero_no_cambia_el_suyo()
+    {
+        var usuario = await CrearAsync();
+        var casos = Caso<AdministrarUsuarios>();
+        Assert.Contains("propio", await casos.AsignarRolesAsync(usuario.Guid, Rol.AdminId, [], usuario.Guid.ToString(), Casa));
+        Assert.Contains("no existe", await casos.AsignarRolesAsync(usuario.Guid, 99, [], "otro", Casa));
+        _falsos.RolesApp.Add(new RolAplicacion("crm", "editor"));
+        Assert.Null(await casos.AsignarRolesAsync(usuario.Guid, Rol.AdminId, [_falsos.RolesApp[0].Guid], Guid.NewGuid().ToString(), Casa));
+        Assert.True(usuario.EsAdministrador);
+        var evento = _falsos.Eventos[^1];
+        Assert.Equal((TipoEvento.AdministracionUsuario, "roles: Admin, crm/editor"), (evento.Tipo, evento.Detalle));
+        Assert.NotNull(evento.ActorGuid);
+    }
+
+    [Theory]
+    [InlineData("https://app.example.com/callback", true)]
+    [InlineData("http://localhost:5000/callback", true)]
+    [InlineData("com.empresa.app:/callback", true)]
+    [InlineData("http://app.example.com/callback", false)]
+    [InlineData("https://*.example.com/callback", false)]
+    [InlineData("https://app.example.com/callback#x", false)]
+    [InlineData("https://user@app.example.com/callback", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("/callback", false)]
+    public async Task Solo_se_registran_URL_de_vuelta_seguras(string uri, bool valida)
+    {
+        var (error, secreto) = await Caso<AdministrarAplicaciones>().GuardarAsync(new() { ClientId = "spa", Nombre = "SPA", RedirectUris = [uri] }, nueva: true, "admin", Casa);
+        Assert.Equal((valida, null), (error is null, secreto));
+        Assert.Equal(valida, _falsos.Aplicaciones.Any(a => a.ClientId == "spa"));
+    }
+
+    [Fact]
+    public async Task El_secreto_se_entrega_al_crearlo_y_lo_de_la_configuracion_no_se_toca()
+    {
+        var casos = Caso<AdministrarAplicaciones>();
+        var app = new Aplicacion { ClientId = "servidor", Nombre = "Servidor", Confidencial = true };
+        Assert.Equal(43, (await casos.GuardarAsync(app, true, "admin", Casa)).Secreto!.Length); // 256 bits.
+        Assert.Equal((null, null), await casos.GuardarAsync(app with { Nombre = "Otro" }, false, "admin", Casa));
+        Assert.Contains("Ya existe", (await casos.GuardarAsync(app, true, "admin", Casa)).Error);
+        Assert.Contains("no es una API", (await casos.GuardarAsync(app with { Audiencias = ["servidor"] }, false, "admin", Casa)).Error);
+        Assert.Contains("configuración", (await casos.GuardarAsync(app with { ClientId = "api" }, false, "admin", Casa)).Error);
+        Assert.False(await casos.BorrarAsync("api", "admin", Casa));
+        Assert.Contains("secreto", (await casos.GuardarAsync(new() { ClientId = "x", Nombre = "X", Introspeccion = true }, true, "admin", Casa)).Error);
+    }
 }

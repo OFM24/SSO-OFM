@@ -1,0 +1,26 @@
+@page
+@using Sso.Domain
+@model PasskeysModel
+@{ ViewData["Title"] = "Passkeys"; }
+<p>Una passkey te permite entrar con la huella, la cara o el PIN de tu dispositivo, sin contraseña ni código.</p>
+<h2>Añadir una passkey</h2>
+<form method="post" data-passkey="alta" hidden>
+    <p class="error" role="alert"></p>
+    <label>Nombre, para reconocerla después <input name="Nombre" maxlength="@Passkey.NombreMaximo" required /></label>
+    <label>Contraseña actual <input name="Password" type="password" autocomplete="current-password" required /></label>
+    @if (Model.TieneMfa) { <label>Código de verificación <input name="Codigo" autocomplete="one-time-code" required /></label> }
+    <button>Añadir</button>
+</form>
+<h2>Tus passkeys</h2>
+@if (Model.Lista.Count == 0) { <p>No tienes ninguna.</p> }
+<ul>
+    @foreach (var p in Model.Lista)
+    {
+        <li>
+            <strong>@p.Nombre</strong>
+            <br />Añadida el @p.FechaCreado.ToString("yyyy-MM-dd"). Último uso: @(p.UltimoUso?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "nunca").
+            <form method="post" asp-page-handler="Borrar"><input type="hidden" name="id" value="@p.Guid" /><button>Borrar</button></form>
+        </li>
+    }
+</ul>
+<script src="/passkeys.js" defer></script>

@@ -64,7 +64,7 @@ public static class Sesion
     {
         var principal = (await http.AuthenticateAsync(Esquema)).Principal;
         if (Guid.TryParse(principal?.FindFirstValue(ClaimSesion), out var sesion) && Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var usuario))
-            await http.RequestServices.GetRequiredService<Sesiones>().CerrarAsync(sesion, usuario, http.RequestAborted);
+            await http.RequestServices.GetRequiredService<Sesiones>().CerrarAsync(sesion, usuario, ContextoHttp.Web(http), http.RequestAborted);
         await http.SignOutAsync(Esquema);
     }
 

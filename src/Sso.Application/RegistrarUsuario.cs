@@ -5,19 +5,19 @@ using Sso.Domain.Puertos;
 
 namespace Sso.Application;
 
-public class RegistrarUsuario(IUsuarioRepository usuarios, IHasherPassword passwords, PoliticaPassword politica, TimeProvider reloj, ILogger<RegistrarUsuario> log)
+public class RegistrarUsuario(IUsuarioRepository usuarios, IHasherPassword passwords, PoliticaPassword politica, Auditoria auditoria, TimeProvider reloj, ILogger<RegistrarUsuario> log)
 {
     /// <summary>Devuelve un mensaje de error, o null si el usuario se creó (pendiente de verificar).</summary>
-    public Task<string?> EjecutarAsync(string nombreUsuario, string email, string password, string empresa, CancellationToken ct = default) =>
-        CrearAsync(nombreUsuario, email, password, empresa, administrador: false, ct);
+    public Task<string?> EjecutarAsync(string nombreUsuario, string email, string password, string empresa, ContextoAcceso? contexto = null, CancellationToken ct = default) =>
+        CrearAsync(nombreUsuario, email, password, empresa, administrador: false, contexto, ct);
 
     /// <summary>Crea el primer administrador, ya verificado. Devuelve un error, o null si se creó.</summary>
     public Task<string?> PrimerAdministradorAsync(string nombreUsuario, string email, string password, string empresa, CancellationToken ct = default) =>
-        CrearAsync(nombreUsuario, email, password, empresa, administrador: true, ct);
+        CrearAsync(nombreUsuario, email, password, empresa, administrador: true, null, ct);
 
     public Task<bool> HayAdministradorAsync(CancellationToken ct = default) => usuarios.HayAdministradorAsync(ct);
 
-    private async Task<string?> CrearAsync(string nombreUsuario, string email, string password, string empresa, bool administrador, CancellationToken ct)
+    private async Task<string?> CrearAsync(string nombreUsuario, string email, string password, string empresa, bool administrador, ContextoAcceso? contexto, CancellationToken ct)
     {
         try
         {
@@ -28,6 +28,7 @@ public class RegistrarUsuario(IUsuarioRepository usuarios, IHasherPassword passw
             usuario.EstablecerPassword(passwords.Hash(password), reloj.Ahora(), politica.Vigencia);
             usuarios.Agregar(usuario);
             await usuarios.GuardarAsync(ct); // También falla si otra petición registró los mismos datos a la vez.
+            await auditoria.RegistrarAsync(TipoEvento.Registro, usuario.Guid, contexto, ct: ct);
             log.LogInformation("Usuario {UsuarioGuid} registrado", usuario.Guid);
             return null;
         }

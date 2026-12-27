@@ -35,7 +35,9 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Sso:Clientes:2:ClientId"] = "app", ["Sso:Clientes:2:PrimeraParte"] = "true", ["Sso:Clientes:2:Audiencias:0"] = "api",
             ["Sso:Clientes:3:ClientId"] = "api", ["Sso:Clientes:3:ClientSecret"] = "secreto-api", ["Sso:Clientes:3:Introspeccion"] = "true",
             ["Sso:Clientes:4:ClientId"] = "otra-api", ["Sso:Clientes:4:ClientSecret"] = "secreto-otra", ["Sso:Clientes:4:Introspeccion"] = "true",
-            ["Sso:Clientes:5:ClientId"] = "app-servidor", ["Sso:Clientes:5:ClientSecret"] = "secreto-app", ["Sso:Clientes:5:PrimeraParte"] = "true"
+            ["Sso:Clientes:5:ClientId"] = "app-servidor", ["Sso:Clientes:5:ClientSecret"] = "secreto-app", ["Sso:Clientes:5:PrimeraParte"] = "true",
+            ["Sso:Clientes:6:ClientId"] = "externa", ["Sso:Clientes:6:RedirectUris:0"] = RedirectUri, ["Sso:Clientes:6:Consentimiento"] = "true",
+            ["Sso:Clientes:6:Scopes:0"] = "profile", ["Sso:Clientes:6:Scopes:1"] = "email", ["Sso:Clientes:6:Scopes:2"] = "offline_access"
         }) builder.UseSetting(clave, valor);
         builder.ConfigureTestServices(s =>
         {

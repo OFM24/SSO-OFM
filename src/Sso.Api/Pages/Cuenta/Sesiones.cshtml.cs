@@ -18,13 +18,13 @@ public class SesionesModel(Sso.Application.Sesiones sesiones) : PageModel
 
     public async Task<IActionResult> OnPostCerrarAsync(Guid id, CancellationToken ct)
     {
-        await sesiones.CerrarAsync(id, Usuario, ct);
+        await sesiones.CerrarAsync(id, Usuario, ContextoHttp.Web(HttpContext), ct);
         return RedirectToPage(); // Si era la actual, la cookie ya no vale y se pedirá el login.
     }
 
     public async Task<IActionResult> OnPostCerrarDemasAsync(CancellationToken ct)
     {
-        await sesiones.CerrarDemasAsync(Actual, Usuario, ct);
+        await sesiones.CerrarDemasAsync(Actual, Usuario, ContextoHttp.Web(HttpContext), ct);
         return RedirectToPage();
     }
 }

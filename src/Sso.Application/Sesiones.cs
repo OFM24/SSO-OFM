@@ -7,7 +7,7 @@ namespace Sso.Application;
 public record SesionValida(Usuario Usuario, SesionUsuario Sesion);
 
 /// <summary>Validación, consulta y cierre de las sesiones de los usuarios.</summary>
-public class Sesiones(IUsuarioRepository usuarios, ISeguridadRepository seguridad, TimeProvider reloj, ILogger<Sesiones> log)
+public class Sesiones(IUsuarioRepository usuarios, ISeguridadRepository seguridad, Alertas alertas, Auditoria auditoria, TimeProvider reloj, ILogger<Sesiones> log)
 {
     /// <summary>Las sesiones terminadas sirven para reconocer dispositivos y redes habituales.</summary>
     public static readonly TimeSpan Retencion = TimeSpan.FromDays(180);
@@ -42,15 +42,30 @@ public class Sesiones(IUsuarioRepository usuarios, ISeguridadRepository segurida
     public Task<IReadOnlyList<SesionUsuario>> ActivasAsync(Guid usuario, CancellationToken ct = default) => seguridad.SesionesActivasAsync(usuario, ct);
 
     /// <summary>Cierra una sesión del usuario y, con ella, los tokens emitidos a partir de ella.</summary>
-    public async Task CerrarAsync(Guid sesion, Guid usuario, CancellationToken ct = default)
+    public async Task CerrarAsync(Guid sesion, Guid usuario, ContextoAcceso? contexto = null, CancellationToken ct = default)
     {
-        if (await seguridad.CerrarSesionAsync(sesion, usuario, ct)) log.LogInformation("Sesión {Sesion} cerrada por el usuario {UsuarioGuid}", sesion, usuario);
+        if (!await seguridad.CerrarSesionAsync(sesion, usuario, ct)) return;
+        await auditoria.RegistrarAsync(TipoEvento.SesionCerrada, usuario, contexto, $"Sesión {sesion}.", ct: ct);
+        log.LogInformation("Sesión {Sesion} cerrada por el usuario {UsuarioGuid}", sesion, usuario);
     }
 
-    public async Task CerrarDemasAsync(Guid actual, Guid usuario, CancellationToken ct = default)
+    public async Task CerrarDemasAsync(Guid actual, Guid usuario, ContextoAcceso contexto, CancellationToken ct = default)
     {
         var cerradas = await seguridad.CerrarSesionesAsync(usuario, actual, ct);
+        await auditoria.RegistrarAsync(TipoEvento.SesionCerrada, usuario, contexto, $"Todas menos la actual: {cerradas}.", ct: ct);
         log.LogInformation("{Cerradas} sesiones cerradas por el usuario {UsuarioGuid}", cerradas, usuario);
+    }
+
+    /// <summary>
+    /// Alguien ha presentado un refresh token ya consumido: o lo tiene un ladrón, o lo tiene el usuario y el ladrón se adelantó.
+    /// No se puede saber cuál de los dos es, así que se cierra la sesión entera.
+    /// </summary>
+    public async Task CerrarPorReutilizacionAsync(string? usuario, string? sesion, ContextoAcceso contexto, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(usuario, out var id) || !Guid.TryParse(sesion, out var idSesion) || !await seguridad.CerrarSesionAsync(idSesion, id, ct)) return;
+        const string Detalle = "Se ha usado dos veces la misma credencial de renovación, señal de un posible robo. Se ha cerrado la sesión en todas las aplicaciones.";
+        await auditoria.RegistrarAsync(TipoEvento.RefreshTokenReutilizado, id, contexto, $"Aplicación {contexto.Cliente}. Sesión {idSesion}.", ct: ct);
+        await alertas.CrearAsync(TipoAlerta.RefreshTokenReutilizado, await usuarios.ObtenerAsync(id, ct), contexto.Ip, Detalle, ct);
     }
 
     public Task<int> BorrarAntiguasAsync(CancellationToken ct = default) => seguridad.BorrarSesionesAnterioresAsync(reloj.Ahora() - Retencion, ct);

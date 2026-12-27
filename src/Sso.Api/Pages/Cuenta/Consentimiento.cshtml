@@ -1,0 +1,15 @@
+@page
+@using Sso.Api.Servicios
+@model ConsentimientoModel
+@{ ViewData["Title"] = "Permitir el acceso"; }
+<p><strong>@Model.Aplicacion.Nombre</strong> quiere acceder a tu cuenta, @User.Identity!.Name. Podrá ver:</p>
+<ul>
+    <li>Un identificador de tu cuenta</li>
+    @foreach (var scope in Model.Scopes) { <li>@Consentimientos.Describir(scope)</li> }
+</ul>
+<p>Si aceptas, volverás a <strong>@Model.Destino</strong>. Puedes retirar el permiso cuando quieras en "Aplicaciones autorizadas".</p>
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl" />
+    <button name="Aceptar" value="true">Permitir</button>
+    <button name="Aceptar" value="false">Cancelar</button>
+</form>
