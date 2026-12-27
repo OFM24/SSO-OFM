@@ -5,7 +5,7 @@ using Sso.Domain.Puertos;
 
 namespace Sso.Application;
 
-public class CambiarPassword(VerificadorCredenciales credenciales, IUsuarioRepository usuarios, ISeguridadRepository seguridad, IHasherPassword passwords,
+public class CambiarPassword(VerificadorCredenciales credenciales, IUsuarioRepository usuarios, ISeguridadRepository seguridad, ITokenRepository tokens, IHasherPassword passwords,
     PoliticaPassword politica, Alertas alertas, TimeProvider reloj, IOptions<OpcionesCuentas> opciones)
 {
     /// <summary>Permite cambiar también una contraseña fuera de vigencia. Devuelve un error, o null si se cambió.</summary>
@@ -29,7 +29,11 @@ public class CambiarPassword(VerificadorCredenciales credenciales, IUsuarioRepos
         usuario.EstablecerPassword(passwords.Hash(nueva), reloj.Ahora(), politica.Vigencia);
         await usuarios.GuardarAsync(ct);
         await seguridad.CerrarSesionesAsync(usuario.Guid, ct: ct);
-        await alertas.CrearAsync(TipoAlerta.PasswordCambiada, usuario, contexto.Ip, "Se ha cambiado la contraseña y se han cerrado todas las sesiones.", ct);
+        var detalle = "Se ha cambiado la contraseña y se han cerrado todas las sesiones.";
+        // No se revocan: con el cambio periódico de contraseña ningún token llegaría a los 6 meses.
+        if ((await tokens.VigentesAsync(usuario.Guid, ct)).Count is > 0 and var activos)
+            detalle += $" Tokens de larga duración que siguen activos: {activos}. Revócalos si crees que alguien conocía la contraseña.";
+        await alertas.CrearAsync(TipoAlerta.PasswordCambiada, usuario, contexto.Ip, detalle, ct);
         return null;
     }
 }

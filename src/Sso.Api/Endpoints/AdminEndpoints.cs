@@ -20,6 +20,7 @@ public static class AdminEndpoints
         Mapear(grupo, "verificar", (casos, guid, admin, ct) => casos.VerificarAsync(guid, admin, ct));
         Mapear(grupo, "bloquear", (casos, guid, admin, ct) => casos.BloquearAsync(guid, admin, ct));
         Mapear(grupo, "desbloquear", (casos, guid, admin, ct) => casos.DesbloquearAsync(guid, admin, ct));
+        Mapear(grupo, "revocar-tokens", (casos, guid, admin, ct) => casos.RevocarTokensAsync(guid, admin, ct));
         Mapear(grupo, "restablecer-mfa", (casos, guid, admin, ct) => casos.RestablecerMfaAsync(guid, admin, ct));
     }
 

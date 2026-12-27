@@ -27,4 +27,4 @@ else
         <li><time>@a.Fecha.ToString("yyyy-MM-dd HH:mm") UTC</time>: @a.Detalle @(a.Ip is null ? "" : $"IP {a.Ip}.")</li>
     }
 </ul>
-<p><a asp-page="Sesiones">Ver sesiones abiertas</a></p>
+<p><a asp-page="Sesiones">Ver sesiones abiertas</a> · <a asp-page="Tokens">Tokens de larga duración</a></p>

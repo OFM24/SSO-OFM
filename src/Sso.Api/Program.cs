@@ -38,6 +38,7 @@ servicios.AddSsoApplication();
 // Adaptadores de los puertos de Sso.Application; los de persistencia los registra AddSsoMySql.
 servicios.AddSingleton<IHasherPassword, HasherPassword>();
 servicios.AddSingleton<ICifradorSecretos, CifradorSecretos>();
+servicios.AddSingleton<ICatalogoApis, CatalogoApis>();
 servicios.AddSingleton<ColaCorreo>();
 servicios.AddSingleton<ICorreo>(s => s.GetRequiredService<ColaCorreo>());
 servicios.AddHostedService<EnviadorCorreo>();
@@ -133,6 +134,7 @@ servicios.AddOpenIddict()
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
         o.AddAuthorizeChallenge();
         IntrospeccionSesion.Registrar(o);
+        IntrospeccionTokenLargo.Registrar(o);
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetRefreshTokenLifetime(TimeSpan.FromDays(14));
         // Los access tokens van firmados pero sin cifrar, para que cualquier API pueda validarlos con el JWKS.
         o.DisableAccessTokenEncryption();
