@@ -1,6 +1,6 @@
 # SSO-OFM
 
-Esqueleto de SSO con ASP.NET Core 9 y OpenID Connect (OpenIddict). El modelo de dominio y el acceso a MySQL están en [ArtifacrSQL-OFM](https://github.com/OFM24/ArtifacrSQL-OFM).
+Esqueleto de SSO con ASP.NET Core 9 y OpenID Connect (OpenIddict). El dominio y el acceso a MySQL están en [ArtifacrSQL-OFM](https://github.com/OFM24/ArtifacrSQL-OFM).
 
 ## Puesta en marcha
 
@@ -19,6 +19,19 @@ Clona los dos repositorios en la misma carpeta: este referencia el proyecto del 
 3. Ejecuta `dotnet run --project src/Sso.Api` y abre <https://localhost:7443>. Si el navegador no confía en el certificado, ejecuta `dotnet dev-certs https --trust`.
 
 En Development los scripts SQL se aplican al arrancar. Las variables `SSO_ADMIN_*` solo se usan si no hay ningún administrador.
+
+## Arquitectura
+
+Hexagonal: las dependencias van siempre hacia el dominio.
+
+| Proyecto | Contenido | Depende de |
+| --- | --- | --- |
+| `Sso.Domain` (otro repositorio) | Entidades, reglas y puertos de persistencia | Nada |
+| `Sso.Application` | Casos de uso (`IniciarSesion`, `CambiarPassword`, `GestionMfa`...) y demás puertos | `Sso.Domain` |
+| `Artifact.Sso.MySql` (otro repositorio) | Adaptador de persistencia | `Sso.Domain` |
+| `Sso.Api` | Entrada web (endpoints, páginas, OpenIddict) y `Adaptadores` (Redis, SMTP, Have I Been Pwned, cifrado) | Todos |
+
+Unos tests fallan si el dominio o los casos de uso pasan a depender de la base de datos o de la web.
 
 ## Endpoints
 
@@ -130,4 +143,4 @@ Emails de verificación y recuperación de contraseña, passkeys, SAML, pantalla
 
 ## Tests
 
-`dotnet test` usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.
+`dotnet test tests/Sso.Application.Tests` no necesita nada más. El resto usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.
