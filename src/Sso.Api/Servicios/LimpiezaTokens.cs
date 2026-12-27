@@ -36,6 +36,7 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
         var limite = DateTimeOffset.UtcNow - Retencion;
         return await servicios.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(limite, ct)
             + await servicios.GetRequiredService<IOpenIddictAuthorizationManager>().PruneAsync(limite, ct)
-            + await servicios.GetRequiredService<Sesiones>().BorrarAntiguasAsync(ct);
+            + await servicios.GetRequiredService<Sesiones>().BorrarAntiguasAsync(ct)
+            + await servicios.GetRequiredService<TokensLargaDuracion>().BorrarAntiguosAsync(ct);
     }
 }

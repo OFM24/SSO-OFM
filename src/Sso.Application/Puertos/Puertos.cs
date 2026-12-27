@@ -33,6 +33,14 @@ public interface ICorreo
     void Encolar(Mensaje mensaje);
 }
 
+public record ApiDisponible(string Id, string Nombre);
+
+public interface ICatalogoApis
+{
+    /// <summary>APIs para las que se pueden pedir tokens de larga duración.</summary>
+    IReadOnlyList<ApiDisponible> Listar();
+}
+
 public interface IDeteccionAtaques
 {
     /// <summary>Cuenta un fallo entre todas las instancias. Devuelve true cuando toca avisar de un ataque masivo.</summary>

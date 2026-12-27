@@ -12,13 +12,14 @@ public class RelojFalso : TimeProvider
 }
 
 /// <summary>Persistencia y demás puertos en memoria.</summary>
-public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword, ICifradorSecretos, IPasswordsFiltradas, ICorreo, IDeteccionAtaques
+public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword, ICifradorSecretos, IPasswordsFiltradas, ICorreo, IDeteccionAtaques, ITokenRepository, ICatalogoApis
 {
     public List<Usuario> Usuarios { get; } = [];
     public List<SesionUsuario> Sesiones { get; } = [];
     public List<Alerta> Alertas { get; } = [];
     public List<ResultadoAcceso> Auditoria { get; } = [];
     public List<Mensaje> Correos { get; } = [];
+    public List<TokenLargaDuracion> Tokens { get; } = [];
     public Dictionary<Guid, int> Fallos { get; } = [];
     public HashSet<string> Codigos { get; private set; } = [];
     public int VerificacionesFicticias { get; private set; }
@@ -68,6 +69,15 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public Task<int> CodigosDisponiblesAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult(Codigos.Count);
     public Task<int> BorrarSesionesAnterioresAsync(DateTime limiteUtc, CancellationToken ct = default) => throw new NotSupportedException();
 
+    public void Agregar(TokenLargaDuracion token) => Tokens.Add(token);
+    public Task<TokenLargaDuracion?> BuscarPorHashAsync(string hash, CancellationToken ct = default) => Task.FromResult(Tokens.SingleOrDefault(t => t.Hash == hash));
+    public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TokenLargaDuracion>>([.. Tokens]);
+    public Task RegistrarUsoAsync(Guid token, CancellationToken ct = default) => Task.CompletedTask;
+    public Task<bool> RevocarAsync(Guid token, Guid usuario, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.Guid == token) == 1);
+    public Task<int> RevocarTodosAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.UsuarioGuid == usuario));
+    public Task<int> BorrarAnterioresAsync(DateTime limiteUtc, CancellationToken ct = default) => throw new NotSupportedException();
+    public IReadOnlyList<ApiDisponible> Listar() => [new("api", "API")];
+
     public string Hash(string password) => "hash:" + password;
     public bool Verificar(string hash, string password) => hash == Hash(password);
     public void VerificarFicticio(string password) => VerificacionesFicticias++;
@@ -81,5 +91,6 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         .AddSingleton(reloj).AddSsoApplication()
         .AddSingleton<IUsuarioRepository>(this).AddSingleton<ISeguridadRepository>(this).AddSingleton<IHasherPassword>(this).AddSingleton<ICifradorSecretos>(this)
         .AddSingleton<IPasswordsFiltradas>(this).AddSingleton<ICorreo>(this).AddSingleton<IDeteccionAtaques>(this)
+        .AddSingleton<ITokenRepository>(this).AddSingleton<ICatalogoApis>(this)
         .BuildServiceProvider(validateScopes: false);
 }
