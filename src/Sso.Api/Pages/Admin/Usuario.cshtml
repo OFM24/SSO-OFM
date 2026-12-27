@@ -6,77 +6,99 @@
 @{
     var (ficha, u) = (Model.Ficha, Model.Ficha.Usuario);
     ViewData["Title"] = $"Usuario {u.NombreUsuario.Valor}";
-    ViewData["Ancho"] = true;
+    ViewData["Volver"] = ("/Admin/Usuarios", "Todos los usuarios");
     var empresa = u.Objeto.EmpresaMasCercana;
     var asignados = ficha.RolesDeAplicacion.Select(r => r.Guid).ToHashSet();
 }
-<p><a asp-page="Usuarios">Todos los usuarios</a> @if ((await Autorizacion.AuthorizeAsync(User, nameof(Permiso.VerAuditoria))).Succeeded) { <text>· <a asp-page="Auditoria" asp-route-usuario="@u.Guid">Su actividad</a></text> }</p>
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
-<p>@u.Email.Valor. @(u.Blocked ? "Bloqueado" : u.Verificado ? "Activo" : "Sin verificar"). Segundo factor: @(u.MfaActivo ? "sí" : "no").</p>
+<p><span class="estado @(u.Blocked ? "no" : u.Verificado ? "" : "ojo")">@(u.Blocked ? "Bloqueado" : u.Verificado ? "Activo" : "Sin verificar")</span>
+    @u.Email.Valor. Segundo factor: @(u.MfaActivo ? "sí" : "no").
+    @if ((await Autorizacion.AuthorizeAsync(User, nameof(Permiso.VerAuditoria))).Succeeded) { <a asp-page="Auditoria" asp-route-usuario="@u.Guid">Ver su actividad</a> }</p>
 @if (ficha.PuedeGestionar)
 {
-    <form method="post" asp-page-handler="Accion">
-        @if (!u.Verificado) { <button name="accion" value="verificar">Verificar</button> }
-        @if (u.Blocked || u.BloqueadoHasta is not null) { <button name="accion" value="desbloquear">Desbloquear</button> }
-        @if (!u.Blocked) { <button name="accion" value="bloquear">Bloquear</button> }
-        <button name="accion" value="restablecer-mfa">Restablecer segundo factor</button>
-        <button name="accion" value="revocar-tokens">Revocar tokens de larga duración</button>
-    </form>
+    <section class="bloque">
+        <header><h2>Cuenta</h2></header>
+        <div>
+            <form method="post" asp-page-handler="Accion" class="ancho">
+                <div class="acciones">
+                    @if (!u.Verificado) { <button name="accion" value="verificar">Verificar</button> }
+                    @if (u.Blocked || u.BloqueadoHasta is not null) { <button name="accion" value="desbloquear">Desbloquear</button> }
+                    <button name="accion" value="restablecer-mfa" class="sec" data-confirmar="@u.NombreUsuario.Valor tendrá que configurar de nuevo el segundo factor. ¿Restablecerlo?">Restablecer segundo factor</button>
+                    <button name="accion" value="revocar-tokens" class="peligro" data-confirmar="Lo que use los tokens de @u.NombreUsuario.Valor dejará de funcionar. ¿Revocarlos?">Revocar tokens de larga duración</button>
+                    @if (!u.Blocked) { <button name="accion" value="bloquear" class="peligro" data-confirmar="@u.NombreUsuario.Valor no podrá entrar. ¿Bloquear la cuenta?">Bloquear</button> }
+                </div>
+            </form>
+        </div>
+    </section>
 }
-<h2>Empresa</h2>
-<p>@(empresa is null ? "Sin empresa: no puede entrar en ninguna aplicación." : $"Pertenece a {empresa.Nombre}.") @(u.EmpresaSolicitada is null ? "" : $"Al registrarse indicó: {u.EmpresaSolicitada}.") @(u.Objeto.EstaActivo ? "" : "No puede entrar: su empresa, o una de la que depende, está deshabilitada.")</p>
-@if (Model.Empresas.Count > 0)
-{
-    <form method="post" asp-page-handler="Empresa">
-        <label>Asignar a
-            <select name="Empresa" required>
-                <option value="">Elige una</option>
-                @foreach (var e in Model.Empresas) { <option value="@e.Guid" selected="@(e.ObjetoGuid == empresa?.Guid)">@e.RazonSocial</option> }
-            </select>
-        </label>
-        <button>Asignar empresa</button>
-    </form>
-}
-<h2>Roles</h2>
-@if (!ficha.PuedeGestionar) { <p>@u.Rol.Nombre. No puedes cambiar esta cuenta.</p> }
-else
-{
-    <form method="post" asp-page-handler="Roles">
-        <label>Rol @(u.Rol.EsGlobal ? "(vale para todo)" : "(vale en su empresa y sus filiales)")
-            <select name="Rol">@foreach (var r in ficha.RolesAsignables) { <option value="@r.Codigo" selected="@(r.Guid == u.RolGuid)">@r.Nombre</option> }</select>
-        </label>
-        @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
+<section class="bloque">
+    <header><h2>Empresa</h2></header>
+    <div>
+        <p>@(empresa is null ? "Sin empresa: no puede entrar en ninguna aplicación." : $"Pertenece a {empresa.Nombre}.") @(u.EmpresaSolicitada is null ? "" : $"Al registrarse indicó: {u.EmpresaSolicitada}.") @(u.Objeto.EstaActivo ? "" : "No puede entrar: su empresa, o una de la que depende, está deshabilitada.")</p>
+        @if (Model.Empresas.Count > 0)
         {
-            <p>En <code>@grupo.Key</code></p>
-            @foreach (var r in grupo)
-            {
-                <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(!ficha.AsignaRolesDeAplicacion)" /> @r.Nombre</label>
-            }
+            <form method="post" asp-page-handler="Empresa">
+                <label>Asignar a
+                    <select name="Empresa" required>
+                        <option value="">Elige una</option>
+                        @foreach (var e in Model.Empresas) { <option value="@e.Guid" selected="@(e.ObjetoGuid == empresa?.Guid)">@e.RazonSocial</option> }
+                    </select>
+                </label>
+                <button>Asignar empresa</button>
+            </form>
         }
-        <button>Guardar roles</button>
-    </form>
-    <p>Los tokens ya emitidos conservan los roles anteriores hasta que se renuevan, como mucho 15 minutos.</p>
-}
-<h2>Accesos a otras empresas</h2>
-<ul>
-    @foreach (var a in ficha.Accesos)
-    {
-        <li>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(DateTime.UtcNow) ? "" : " (caducado)").
-            @if (ficha.PuedeGestionar) { <form method="post" asp-page-handler="Retirar" class="linea"><input type="hidden" name="acceso" value="@a.Guid" /><button>Retirar</button></form> }
-        </li>
-    }
-</ul>
-@if (Model.Empresas.Count > 0)
-{
-    <form method="post" asp-page-handler="Conceder">
-        <label>Rol <select name="Rol">@foreach (var r in ficha.RolesAsignables.Where(r => r.Administra && !r.EsGlobal)) { <option value="@r.Codigo">@r.Nombre</option> }</select></label>
-        <label>Empresa
-            <select name="Empresa" required>
-                <option value="">Elige una</option>
-                @foreach (var e in Model.Empresas) { <option value="@e.Guid">@e.RazonSocial</option> }
-            </select>
-        </label>
-        <label>Último día (opcional) <input type="date" name="Hasta" /></label>
-        <button>Conceder acceso</button>
-    </form>
-}
+    </div>
+</section>
+<section class="bloque">
+    <header><h2>Roles</h2>@if (ficha.PuedeGestionar) { <p>Los tokens ya emitidos conservan los roles anteriores hasta que se renuevan, como mucho 15 minutos.</p> }</header>
+    <div>
+        @if (!ficha.PuedeGestionar) { <p>@u.Rol.Nombre. No puedes cambiar esta cuenta.</p> }
+        else
+        {
+            <form method="post" asp-page-handler="Roles">
+                <label>Rol @(u.Rol.EsGlobal ? "(vale para todo)" : "(vale en su empresa y sus filiales)")
+                    <select name="Rol">@foreach (var r in ficha.RolesAsignables) { <option value="@r.Codigo" selected="@(r.Guid == u.RolGuid)">@r.Nombre</option> }</select>
+                </label>
+                @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
+                {
+                    <div>
+                        <p>En <code>@grupo.Key</code></p>
+                        @foreach (var r in grupo)
+                        {
+                            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(!ficha.AsignaRolesDeAplicacion)" /> @r.Nombre</label>
+                        }
+                    </div>
+                }
+                <button>Guardar roles</button>
+            </form>
+        }
+    </div>
+</section>
+<section class="bloque">
+    <header><h2>Accesos a otras empresas</h2><p>Para administrar empresas distintas de la suya.</p></header>
+    <div>
+        @if (ficha.Accesos.Count == 0) { <p>No tiene ninguno.</p> }
+        <ul class="lista">
+            @foreach (var a in ficha.Accesos)
+            {
+                <li><span>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(DateTime.UtcNow) ? "" : " (caducado)").</span>
+                    @if (ficha.PuedeGestionar) { <form method="post" asp-page-handler="Retirar"><input type="hidden" name="acceso" value="@a.Guid" /><button class="peligro" data-confirmar="¿Retirar el acceso a @a.Objeto.Nombre?">Retirar</button></form> }
+                </li>
+            }
+        </ul>
+        @if (Model.Empresas.Count > 0)
+        {
+            <form method="post" asp-page-handler="Conceder">
+                <label>Rol <select name="Rol">@foreach (var r in ficha.RolesAsignables.Where(r => r.Administra && !r.EsGlobal)) { <option value="@r.Codigo">@r.Nombre</option> }</select></label>
+                <label>Empresa
+                    <select name="Empresa" required>
+                        <option value="">Elige una</option>
+                        @foreach (var e in Model.Empresas) { <option value="@e.Guid">@e.RazonSocial</option> }
+                    </select>
+                </label>
+                <label>Último día (opcional) <input type="date" name="Hasta" /></label>
+                <button>Conceder acceso</button>
+            </form>
+        }
+    </div>
+</section>
