@@ -1,6 +1,6 @@
 @page
 @model RegistroModel
-@{ ViewData["Title"] = "Crear cuenta"; }
+@{ ViewData["Title"] = "Crear cuenta"; ViewData["Foco"] = true; }
 @if (Model.Creado)
 {
     <p role="status">Cuenta creada. Podrás entrar cuando un administrador la verifique y confirme tu empresa.</p>
@@ -14,3 +14,4 @@
     <label>Contraseña <input name="Password" type="password" autocomplete="new-password" required /></label>
     <button>Crear cuenta</button>
 </form>
+<p class="pie">¿Ya tienes cuenta? <a asp-page="Login">Iniciar sesión</a></p>

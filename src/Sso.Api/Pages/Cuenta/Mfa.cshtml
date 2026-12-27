@@ -1,6 +1,6 @@
 @page
 @model MfaModel
-@{ ViewData["Title"] = "Verificación en dos pasos"; }
+@{ ViewData["Title"] = "Verificación en dos pasos"; ViewData["Foco"] = true; }
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl" />
@@ -9,3 +9,4 @@
     </label>
     <button>Continuar</button>
 </form>
+<p class="pie"><a asp-page="Login" asp-route-returnUrl="@Model.ReturnUrl">Entrar con otra cuenta</a></p>
