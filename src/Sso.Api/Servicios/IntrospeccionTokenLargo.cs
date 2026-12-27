@@ -43,13 +43,14 @@ public sealed class IntrospeccionTokenLargo(TokensLargaDuracion tokens, IRolRepo
             contexto.Reject(Errors.InvalidToken, "The token is no longer valid."); // OpenIddict responde active: false.
             return;
         }
-        var (usuario, token) = valido;
+        var (usuario, token, empresa) = valido;
         var identidad = new ClaimsIdentity("sso-token", Claims.Name, Claims.Role);
         identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())
             .SetClaim(Claims.Name, usuario.NombreUsuario.Valor)
-            .SetClaim(Claims.Role, usuario.Rol.Nombre)
+            .SetClaim(Claims.Role, usuario.Rol.Codigo.ToString())
             .SetClaims(ConnectEndpoints.ClaimRolesAplicacion, [.. (await roles.DeUsuarioAsync(usuario.Guid, token.Api, contexto.CancellationToken)).Select(r => r.Nombre)])
-            .SetClaim("empresa", usuario.Objeto.Empresa)
+            .SetClaim(EmisorTokens.ClaimEmpresa, empresa.RazonSocial)
+            .SetClaim(EmisorTokens.ClaimEmpresaId, empresa.Guid.ToString())
             .SetClaim(Claim, true) // Una API puede negar con él sus operaciones más delicadas.
             .SetAudiences(token.Api)
             .SetCreationDate(token.FechaCreado)

@@ -23,14 +23,14 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
 {
     private const string Verificador = "verificador-pkce-de-prueba-con-longitud-suficiente-0123456789";
 
-    private static string Autorizar(string cliente, string scope = "openid profile offline_access", string uri = SsoFactory.RedirectUri, string extra = "") =>
+    internal static string Autorizar(string cliente, string scope = "openid profile offline_access", string uri = SsoFactory.RedirectUri, string extra = "") =>
         QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
         {
             ["client_id"] = cliente, ["response_type"] = "code", ["scope"] = scope, ["redirect_uri"] = uri, ["code_challenge_method"] = "S256",
             ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador)))
         }) + extra;
 
-    private static async Task<JsonElement> TokenAsync(HttpClient web, string cliente, Dictionary<string, string> campos, string? secreto = null)
+    internal static async Task<JsonElement> TokenAsync(HttpClient web, string cliente, Dictionary<string, string> campos, string? secreto = null)
     {
         campos["client_id"] = cliente;
         if (secreto is not null) campos["client_secret"] = secreto;
@@ -42,14 +42,14 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         ["grant_type"] = "authorization_code", ["code"] = QueryHelpers.ParseQuery(vuelta.Query)["code"].ToString(), ["redirect_uri"] = SsoFactory.RedirectUri, ["code_verifier"] = Verificador
     }, secreto);
 
-    private static async Task<JsonElement> EntrarEnAsync(HttpClient web, string cliente, string scope = "openid profile offline_access", string? secreto = null) =>
+    internal static async Task<JsonElement> EntrarEnAsync(HttpClient web, string cliente, string scope = "openid profile offline_access", string? secreto = null) =>
         await CanjearAsync(web, cliente, (await web.GetAsync(Autorizar(cliente, scope))).Headers.Location!, secreto);
 
-    private static Dictionary<string, string> Refresco(JsonElement tokens) => new() { ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()! };
+    internal static Dictionary<string, string> Refresco(JsonElement tokens) => new() { ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()! };
 
-    private static string? Error(JsonElement respuesta) => respuesta.TryGetProperty("error", out var error) ? error.GetString() : null;
+    internal static string? Error(JsonElement respuesta) => respuesta.TryGetProperty("error", out var error) ? error.GetString() : null;
 
-    private static JsonElement Claims(JsonElement tokens, string cual = "access_token") =>
+    internal static JsonElement Claims(JsonElement tokens, string cual = "access_token") =>
         JsonSerializer.Deserialize<JsonElement>(Base64Url.DecodeFromChars(tokens.GetProperty(cual).GetString()!.Split('.')[1]));
 
     private async Task<(string Nombre, HttpClient Web)> UsuarioAsync()
@@ -73,7 +73,7 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
     private static byte[] _secretoAdmin = [];
 
-    private static async Task<HttpResponseMessage> EnviarAsync(HttpClient web, string pagina, string accion, Dictionary<string, string> campos) =>
+    internal static async Task<HttpResponseMessage> EnviarAsync(HttpClient web, string pagina, string accion, Dictionary<string, string> campos) =>
         await web.PostAsync(QueryHelpers.AddQueryString(pagina, "handler", accion), await web.FormularioAsync(pagina, campos));
 
     [Fact]
@@ -215,7 +215,7 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var (nombre, web) = await UsuarioAsync();
         var ficha = "/Admin/Usuario/" + (await sso.LeerAsync(nombre)).Guid;
         var editor = Regex.Match(await admin.GetStringAsync(ficha), "value=\"([0-9a-f-]{36})\"[^>]*/> editor").Groups[1].Value;
-        await EnviarAsync(admin, ficha, "Roles", new() { ["RolGlobal"] = "2", ["RolesAplicacion"] = editor });
+        await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario", ["RolesAplicacion"] = editor });
 
         var tokens = await EntrarEnAsync(web, id, "openid roles", secreto);
         Assert.Equal(("editor", "Usuario"), (Claims(tokens).GetProperty("roles_aplicacion").GetString(), Claims(tokens, "id_token").GetProperty("role").GetString()));
@@ -239,6 +239,7 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
     [InlineData("/Admin/Aplicaciones")]
     [InlineData("/Admin/Aplicacion")]
     [InlineData("/Admin/Usuarios")]
+    [InlineData("/Admin/Empresas")]
     [InlineData("/Admin/Auditoria")]
     public async Task El_panel_solo_lo_ve_un_administrador(string pagina)
     {
@@ -257,7 +258,7 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         {
             b.UseSetting("Sso:Issuer", "https://localhost/");
             b.UseSetting("Sso:Clientes:0:LogoutUri", "https://app.example.com/logout");
-            b.ConfigureTestServices(s => s.AddHttpClient(AvisosCierre.Cliente).ConfigurePrimaryHttpMessageHandler(() => receptor));
+            b.ConfigureTestServices(s => s.AddHostedService<AvisosCierre>().AddHttpClient(AvisosCierre.Cliente).ConfigurePrimaryHttpMessageHandler(() => receptor));
         });
         var (nombre, web) = (await sso.RegistrarAsync(), SsoFactory.Navegador(app));
         await web.LoginAsync(nombre, SsoFactory.Password);

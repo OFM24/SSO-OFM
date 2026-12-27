@@ -8,11 +8,9 @@ namespace Sso.Api.Endpoints;
 /// <summary>Operaciones de administración para scripts. Las páginas de /Admin usan los mismos casos de uso.</summary>
 public static class AdminEndpoints
 {
-    public const string Politica = "Admin";
-
     public static void MapAdmin(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/admin/usuarios/{guid:guid}").RequireAuthorization(Politica);
+        var grupo = app.MapGroup("/admin/usuarios/{guid:guid}").RequireAuthorization(nameof(Permiso.GestionarUsuarios));
         // Un formulario de otro sitio no puede enviar cabeceras propias: evita CSRF con la cookie de sesión.
         grupo.AddEndpointFilter(async (contexto, siguiente) =>
             contexto.HttpContext.Request.Headers.ContainsKey("X-Requested-With")

@@ -3,14 +3,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
-using Sso.Api.Endpoints;
 using Sso.Api.Servicios;
 using Sso.Application;
 using Sso.Domain;
 
 namespace Sso.Api.Pages.Admin;
 
-[Authorize(AdminEndpoints.Politica)]
+[Authorize(nameof(Permiso.GestionarAplicaciones))]
 public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions> opciones) : PageModel
 {
     /// <summary>client_id que se está viendo; nulo al registrar una nueva.</summary>
@@ -33,6 +32,7 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     public string? Secreto { get; private set; }
     public bool SoloLectura => Id is not null && casos.EsDeConfiguracion(Id);
     public IReadOnlyList<Aplicacion> Apis { get; private set; } = [];
+    public bool Habilitada { get; private set; }
     public IReadOnlyList<RolAplicacion> Roles { get; private set; } = [];
     private string? Admin => User.FindFirstValue(ClaimTypes.NameIdentifier);
     private ContextoAcceso Contexto => ContextoHttp.Web(HttpContext);
@@ -62,6 +62,12 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
         }
         Id = aplicacion.ClientId;
         return Secreto is null ? RedirectToPage(new { Id }) : await MostrarAsync(ct);
+    }
+
+    public async Task<IActionResult> OnPostHabilitarAsync(bool habilitar, CancellationToken ct)
+    {
+        await casos.HabilitarAsync(Id ?? "", habilitar, Admin, Contexto, ct);
+        return RedirectToPage(new { Id });
     }
 
     public async Task<IActionResult> OnPostRenovarSecretoAsync(CancellationToken ct)
@@ -103,7 +109,7 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     {
         Response.Headers.CacheControl = "no-store";
         Apis = [.. (await casos.ListarAsync(ct)).Where(a => a.Introspeccion)];
-        if (Id is not null) Roles = await casos.RolesAsync(Id, ct);
+        if (Id is not null) (Roles, Habilitada) = (await casos.RolesAsync(Id, ct), await casos.EstaHabilitadaAsync(Id, ct));
     }
 
     private static string[] Lineas(string? texto) => (texto ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

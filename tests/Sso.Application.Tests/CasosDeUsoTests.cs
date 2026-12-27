@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Sso.Domain;
+using Sso.Domain.Organizacion;
 
 namespace Sso.Application.Tests;
 
@@ -14,6 +15,7 @@ public class CasosDeUsoTests
 
     public CasosDeUsoTests() => _servicios = _falsos.Servicios(_reloj);
 
+    private string Admin => _falsos.Admin.Guid.ToString();
     private T Caso<T>() where T : notnull => _servicios.GetRequiredService<T>();
     private Task<ResultadoLogin> LoginAsync(string password = Password, string? otp = null, ContextoAcceso? desde = null) =>
         Caso<IniciarSesion>().ConPasswordAsync("ana", password, desde ?? Casa, otp);
@@ -23,7 +25,13 @@ public class CasosDeUsoTests
         var registro = Caso<RegistrarUsuario>();
         Assert.Null(await (administrador ? registro.PrimerAdministradorAsync("ana", "ana@example.com", Password, "Acme") : registro.EjecutarAsync("ana", "ana@example.com", Password, "Acme")));
         var usuario = Assert.Single(_falsos.Usuarios);
-        if (!administrador) Assert.True(await Caso<AdministrarUsuarios>().VerificarAsync(usuario.Guid, "admin"));
+        if (administrador) return usuario;
+        Assert.Null(usuario.Objeto.EmpresaMasCercana); // Lo que escribe al registrarse no le da entrada a ninguna.
+        var empresa = _falsos.Organizacion.Crear("Acme");
+        _falsos.Organizacion.Asignar(new EmpresaAplicacion(empresa.Guid, _falsos.Organizacion.Aplicaciones[0].Guid, _reloj.Momento.UtcDateTime));
+        Assert.Null(await Caso<AdministrarUsuarios>().AsignarEmpresaAsync(usuario.Guid, empresa.Guid, Admin, Casa));
+        Assert.True(await Caso<AdministrarUsuarios>().VerificarAsync(usuario.Guid, Admin));
+        _falsos.Eventos.Clear();
         return usuario;
     }
 
@@ -160,9 +168,9 @@ public class CasosDeUsoTests
     {
         var usuario = await CrearAsync();
         await ActivarMfaAsync(usuario);
-        Assert.True(await Caso<AdministrarUsuarios>().RestablecerMfaAsync(usuario.Guid, "admin"));
+        Assert.True(await Caso<AdministrarUsuarios>().RestablecerMfaAsync(usuario.Guid, Admin));
         Assert.Equal((false, 0, 0), (usuario.MfaActivo, _falsos.Codigos.Count, _falsos.Sesiones.Count));
-        Assert.False(await Caso<AdministrarUsuarios>().BloquearAsync(Guid.NewGuid(), "admin"));
+        Assert.False(await Caso<AdministrarUsuarios>().BloquearAsync(Guid.NewGuid(), Admin));
     }
 
     [Fact]
@@ -228,13 +236,14 @@ public class CasosDeUsoTests
     {
         var usuario = await CrearAsync();
         var casos = Caso<AdministrarUsuarios>();
-        Assert.Contains("propio", await casos.AsignarRolesAsync(usuario.Guid, Rol.AdminId, [], usuario.Guid.ToString(), Casa));
-        Assert.Contains("no existe", await casos.AsignarRolesAsync(usuario.Guid, 99, [], "otro", Casa));
+        Assert.Contains("propio", await casos.AsignarRolesAsync(_falsos.Admin.Guid, CodigoRol.Usuario, [], Admin, Casa));
+        foreach (var nadie in new[] { usuario.Guid.ToString(), "otro", null })
+            Assert.Contains("no existe", await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [], nadie, Casa));
         _falsos.RolesApp.Add(new RolAplicacion("crm", "editor"));
-        Assert.Null(await casos.AsignarRolesAsync(usuario.Guid, Rol.AdminId, [_falsos.RolesApp[0].Guid], Guid.NewGuid().ToString(), Casa));
-        Assert.True(usuario.EsAdministrador);
+        Assert.Null(await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [_falsos.RolesApp[0].Guid], Admin, Casa));
+        Assert.Equal(CodigoRol.Admin, usuario.Rol.Codigo);
         var evento = _falsos.Eventos[^1];
-        Assert.Equal((TipoEvento.AdministracionUsuario, "roles: Admin, crm/editor"), (evento.Tipo, evento.Detalle));
+        Assert.Equal((TipoEvento.AdministracionUsuario, "rol: Admin; en aplicaciones: crm/editor"), (evento.Tipo, evento.Detalle));
         Assert.NotNull(evento.ActorGuid);
     }
 

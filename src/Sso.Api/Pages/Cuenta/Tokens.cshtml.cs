@@ -35,7 +35,7 @@ public class TokensModel(Sesiones sesiones, TokensLargaDuracion tokens) : PageMo
         if (await sesiones.ObtenerSesionAsync(User, ct) is not { } valida) return RedirectToPage("Login");
         if (accion is not null) await accion(valida.Usuario);
         TieneMfa = valida.Usuario.MfaActivo;
-        Apis = await tokens.ApisAsync(ct);
+        Apis = await tokens.ApisAsync(valida.Usuario, ct);
         Tokens = await tokens.VigentesAsync(valida.Usuario.Guid, ct);
         Response.Headers.CacheControl = "no-store";
         return Page();

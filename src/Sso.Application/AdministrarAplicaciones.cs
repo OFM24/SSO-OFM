@@ -8,7 +8,7 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 /// <summary>Alta, cambios y baja de aplicaciones y de sus roles por un administrador.</summary>
-public class AdministrarAplicaciones(IRegistroAplicaciones registro, IRolRepository roles, Auditoria auditoria, ILogger<AdministrarAplicaciones> log)
+public class AdministrarAplicaciones(IRegistroAplicaciones registro, IRolRepository roles, IAplicacionRepository asignables, Auditoria auditoria, ILogger<AdministrarAplicaciones> log)
 {
     public Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default) => registro.ListarAsync(ct);
     public Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default) => registro.ObtenerAsync(clientId, ct);
@@ -16,6 +16,17 @@ public class AdministrarAplicaciones(IRegistroAplicaciones registro, IRolReposit
 
     /// <summary>Las definidas en la configuración se reescriben al arrancar: solo se cambian allí.</summary>
     public bool EsDeConfiguracion(string clientId) => registro.EsDeConfiguracion(clientId);
+
+    public async Task<bool> EstaHabilitadaAsync(string clientId, CancellationToken ct = default) => await asignables.BuscarAsync(clientId, ct) is { Enabled: true };
+
+    /// <summary>Deshabilitada, ningún usuario puede entrar en ella aunque su empresa la tenga asignada. También vale para las de la configuración.</summary>
+    public async Task HabilitarAsync(string clientId, bool habilitar, string? admin, ContextoAcceso contexto, CancellationToken ct = default)
+    {
+        if (await asignables.BuscarAsync(clientId, ct) is not { } aplicacion) return;
+        if (habilitar) aplicacion.Habilitar();
+        else aplicacion.Deshabilitar();
+        await AuditarAsync(habilitar ? "habilitar" : "deshabilitar", clientId, admin, contexto, ct); // Guarda también el cambio.
+    }
 
     /// <summary>Crea o cambia una aplicación. Si estrena secreto lo devuelve: no se podrá recuperar después.</summary>
     public async Task<(string? Error, string? Secreto)> GuardarAsync(Aplicacion aplicacion, bool nueva, string? admin, ContextoAcceso contexto, CancellationToken ct = default)

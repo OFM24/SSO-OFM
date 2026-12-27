@@ -1,4 +1,7 @@
 @page
+@using Microsoft.AspNetCore.Authorization
+@using Sso.Domain
+@inject IAuthorizationService Autorizacion
 @{ ViewData["Title"] = "SSO"; }
 @if (User.Identity?.IsAuthenticated == true)
 {
@@ -12,14 +15,17 @@
         <li><a asp-page="/Cuenta/CambiarPassword">Cambiar contraseña</a></li>
         <li><a asp-page="/Cuenta/ApiSecret">API secret</a></li>
     </ul>
-    @if (User.IsInRole(Sso.Domain.Rol.Admin))
+    var enlaces = new List<(string Pagina, string Texto)>();
+    foreach (var (permiso, pagina, texto) in new[]
+    {
+        (Permiso.VerEmpresas, "/Admin/Empresas", "Empresas"), (Permiso.VerUsuarios, "/Admin/Usuarios", "Usuarios y roles"),
+        (Permiso.GestionarAplicaciones, "/Admin/Aplicaciones", "Aplicaciones"), (Permiso.VerAuditoria, "/Admin/Auditoria", "Auditoría")
+    })
+        if ((await Autorizacion.AuthorizeAsync(User, permiso.ToString())).Succeeded) enlaces.Add((pagina, texto));
+    @if (enlaces.Count > 0)
     {
         <h2>Administración</h2>
-        <ul>
-            <li><a asp-page="/Admin/Aplicaciones">Aplicaciones</a></li>
-            <li><a asp-page="/Admin/Usuarios">Usuarios y roles</a></li>
-            <li><a asp-page="/Admin/Auditoria">Auditoría</a></li>
-        </ul>
+        <ul>@foreach (var (pagina, texto) in enlaces) { <li><a asp-page="@pagina">@texto</a></li> }</ul>
     }
     <form method="post" asp-page="/Cuenta/Logout"><button>Cerrar sesión</button></form>
 }

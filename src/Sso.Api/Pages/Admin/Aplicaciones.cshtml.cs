@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Sso.Api.Endpoints;
 using Sso.Application;
+using Sso.Domain;
 
 namespace Sso.Api.Pages.Admin;
 
-[Authorize(AdminEndpoints.Politica)]
+[Authorize(nameof(Permiso.GestionarAplicaciones))]
 public class AplicacionesModel(AdministrarAplicaciones casos) : PageModel
 {
     public IReadOnlyList<Aplicacion> Lista { get; private set; } = [];

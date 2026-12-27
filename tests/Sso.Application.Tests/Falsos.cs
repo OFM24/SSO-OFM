@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sso.Application.Puertos;
 using Sso.Domain;
 using Sso.Domain.Puertos;
+using Sso.Domain.Tests;
 
 namespace Sso.Application.Tests;
 
@@ -16,6 +17,10 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     IAuditoriaRepository, IRolRepository, IPasskeyRepository
 {
     public List<Usuario> Usuarios { get; } = [];
+
+    /// <summary>Administrador de todo, aparte de los usuarios de cada test.</summary>
+    public Usuario Admin { get; } = Catalogo.NuevoUsuario("root", Catalogo.RolAdmin);
+    public FalsaOrganizacion Organizacion { get; } = new();
     public List<SesionUsuario> Sesiones { get; } = [];
     public List<Alerta> Alertas { get; } = [];
     public List<EventoAuditoria> Eventos { get; } = [];
@@ -33,27 +38,21 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     private readonly HashSet<string> _historico = [];
     private long _paso;
 
-    public Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default) => Task.FromResult(Usuarios.SingleOrDefault(u => u.Guid == guid));
+    public Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default) => Task.FromResult(Usuarios.Append(Admin).SingleOrDefault(u => u.Guid == guid));
     public Task<Usuario?> BuscarPorLoginAsync(string identificador, CancellationToken ct = default) =>
         Task.FromResult(Usuarios.SingleOrDefault(u => u.NombreUsuario.Valor == identificador || u.Email.Valor == identificador));
     public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default) =>
         Task.FromResult(Usuarios.Any(u => u.NombreUsuario == nombreUsuario || u.Email == email));
-    public Task<bool> HayAdministradorAsync(CancellationToken ct = default) => Task.FromResult(Usuarios.Any(u => u.EsAdministrador));
+    public Task<bool> HayAdministradorAsync(CancellationToken ct = default) => Task.FromResult(Usuarios.Any(u => u.Rol.Codigo == CodigoRol.Admin));
     public Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([.. _historico]);
     public Task<bool> RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default) =>
         Task.FromResult((Fallos[guid] = Fallos.GetValueOrDefault(guid) + 1) == maximo);
     public void Agregar(Usuario usuario) => Usuarios.Add(usuario);
     public void AgregarHistorico(Usuario usuario) => _historico.Add(usuario.PasswordHash);
-    public Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Usuario>>(Usuarios);
-    public Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Rol>>([Rol(Sso.Domain.Rol.AdminId, "Admin"), Rol(Sso.Domain.Rol.UsuarioId, "Usuario")]);
-    private static Rol Rol(int id, string nombre)
-    {
-        var rol = (Rol)Activator.CreateInstance(typeof(Rol), nonPublic: true)!;
-        typeof(Rol).GetProperty("Id")!.SetValue(rol, id);
-        typeof(Rol).GetProperty("Nombre")!.SetValue(rol, nombre);
-        return rol;
-    }
+    public Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, IReadOnlyCollection<Guid>? ramas = null, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Usuario>>([.. Usuarios.Where(u => ramas is null || ramas.Any(u.Objeto.EstaEn))]);
+    public Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Rol>>(Catalogo.Roles);
 
     public Task RegistrarAsync(EventoAuditoria evento, CancellationToken ct = default)
     {
@@ -75,7 +74,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public bool EsDeConfiguracion(string clientId) => clientId == "api";
 
     Task<IReadOnlyList<RolAplicacion>> IRolRepository.ListarAsync(string? clienteId, CancellationToken ct) => Task.FromResult<IReadOnlyList<RolAplicacion>>(RolesApp);
-    Task<IReadOnlyList<RolAplicacion>> IRolRepository.DeUsuarioAsync(Guid usuario, string? clienteId, CancellationToken ct) => throw new NotSupportedException();
+    Task<IReadOnlyList<RolAplicacion>> IRolRepository.DeUsuarioAsync(Guid usuario, string? clienteId, CancellationToken ct) => Task.FromResult<IReadOnlyList<RolAplicacion>>([]);
     public Task<bool> CrearAsync(RolAplicacion rol, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<bool> BorrarAsync(Guid rol, CancellationToken ct = default) => throw new NotSupportedException();
     public Task EstablecerAsync(Guid usuario, IReadOnlyCollection<Guid> roles, CancellationToken ct = default) => Task.CompletedTask;
@@ -139,5 +138,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         .AddSingleton<IPasswordsFiltradas>(this).AddSingleton<ICorreo>(this).AddSingleton<IDeteccionAtaques>(this)
         .AddSingleton<ITokenRepository>(this).AddSingleton<IRegistroAplicaciones>(this)
         .AddSingleton<IAuditoriaRepository>(this).AddSingleton<IRolRepository>(this).AddSingleton<IPasskeyRepository>(this)
+        .AddSingleton<IObjetoRepository>(Organizacion).AddSingleton<IEmpresaRepository>(Organizacion).AddSingleton<IAplicacionRepository>(Organizacion)
+        .AddSingleton<IAccesoRepository>(Organizacion).AddSingleton<IProveedorSsoRepository>(Organizacion)
         .BuildServiceProvider(validateScopes: false);
 }
