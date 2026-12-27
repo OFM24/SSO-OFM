@@ -7,7 +7,7 @@ namespace Sso.Application;
 
 public record TokenValido(Usuario Usuario, TokenLargaDuracion Token);
 
-/// <summary>Creación, validación y revocación de tokens de hasta 6 meses.</summary>
+/// <summary>Creación, validación y revocación de tokens de hasta 2 años.</summary>
 public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usuarios, ICatalogoApis apis, VerificadorCredenciales credenciales,
     Alertas alertas, TimeProvider reloj, ILogger<TokensLargaDuracion> log)
 {
@@ -18,7 +18,7 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
 
     public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => tokens.VigentesAsync(usuario, ct);
 
-    /// <summary>Exige tener segundo factor y confirmar la identidad: equivale a entregar 6 meses de acceso.</summary>
+    /// <summary>Exige tener segundo factor y confirmar la identidad: equivale a entregar hasta 2 años de acceso.</summary>
     public async Task<(string? Error, string? Valor)> CrearAsync(Usuario usuario, string nombre, string api, int meses, string password, string? codigo,
         ContextoAcceso contexto, CancellationToken ct = default)
     {

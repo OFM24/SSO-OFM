@@ -30,7 +30,7 @@ public class CambiarPassword(VerificadorCredenciales credenciales, IUsuarioRepos
         await usuarios.GuardarAsync(ct);
         await seguridad.CerrarSesionesAsync(usuario.Guid, ct: ct);
         var detalle = "Se ha cambiado la contraseña y se han cerrado todas las sesiones.";
-        // No se revocan: con el cambio periódico de contraseña ningún token llegaría a los 6 meses.
+        // No se revocan: con el cambio periódico de contraseña los tokens durarían como mucho lo que ella.
         if ((await tokens.VigentesAsync(usuario.Guid, ct)).Count is > 0 and var activos)
             detalle += $" Tokens de larga duración que siguen activos: {activos}. Revócalos si crees que alguien conocía la contraseña.";
         await alertas.CrearAsync(TipoAlerta.PasswordCambiada, usuario, contexto.Ip, detalle, ct);
