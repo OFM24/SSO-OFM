@@ -1,14 +1,17 @@
 using System.Security.Cryptography.X509Certificates;
 using Artifact.Sso.MySql;
 using Artifact.Sso.MySql.Context;
-using Artifact.Sso.MySql.Entities;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Sso.Api;
+using Sso.Api.Adaptadores;
 using Sso.Api.Endpoints;
 using Sso.Api.Proteccion;
 using Sso.Api.Servicios;
+using Sso.Application;
+using Sso.Application.Puertos;
+using Sso.Domain;
 using StackExchange.Redis;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -16,7 +19,9 @@ var builder = WebApplication.CreateBuilder(args);
 var servicios = builder.Services;
 
 servicios.AddOptions<SsoOptions>().BindConfiguration("Sso").ValidateDataAnnotations().ValidateOnStart();
+servicios.AddOptions<OpcionesCuentas>().BindConfiguration("Sso").ValidateDataAnnotations().ValidateOnStart();
 var opciones = builder.Configuration.GetSection("Sso").Get<SsoOptions>() ?? new SsoOptions();
+var cuentas = builder.Configuration.GetSection("Sso").Get<OpcionesCuentas>() ?? new OpcionesCuentas();
 
 builder.AddTelemetria();
 builder.WebHost.ConfigureKestrel(k =>
@@ -28,10 +33,14 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 
 servicios.AddSsoMySql(builder.Configuration);
-servicios.AddScoped<CuentaService>();
-servicios.AddScoped<MfaService>();
-servicios.AddScoped<AlertasService>();
+servicios.AddSsoApplication();
+
+// Adaptadores de los puertos de Sso.Application; los de persistencia los registra AddSsoMySql.
+servicios.AddSingleton<IHasherPassword, HasherPassword>();
+servicios.AddSingleton<ICifradorSecretos, CifradorSecretos>();
+servicios.AddSingleton<ICatalogoApis, CatalogoApis>();
 servicios.AddSingleton<ColaCorreo>();
+servicios.AddSingleton<ICorreo>(s => s.GetRequiredService<ColaCorreo>());
 servicios.AddHostedService<EnviadorCorreo>();
 servicios.AddHttpClient<PasswordsFiltradas>(c =>
 {
@@ -40,6 +49,7 @@ servicios.AddHttpClient<PasswordsFiltradas>(c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd("SSO");
     c.DefaultRequestHeaders.Add("Add-Padding", "true"); // Iguala el tamaño de las respuestas.
 }).RemoveAllLoggers(); // La URL contiene parte del hash de la contraseña.
+servicios.AddTransient<IPasswordsFiltradas>(s => s.GetRequiredService<PasswordsFiltradas>());
 
 // Límites de peticiones: compartidos si hay Redis; si no, por instancia.
 servicios.AddSingleton<ContadoresLocales>();
@@ -54,6 +64,7 @@ if (builder.Configuration.GetConnectionString("Redis") is { Length: > 0 } redis)
 }
 else servicios.AddSingleton<IContadores>(s => s.GetRequiredService<ContadoresLocales>());
 servicios.AddSingleton<DeteccionAtaques>();
+servicios.AddSingleton<IDeteccionAtaques>(s => s.GetRequiredService<DeteccionAtaques>());
 servicios.AddSingleton<LimitePeticiones>();
 
 if (opciones.Proxies.Count > 0)
@@ -85,7 +96,7 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
     o.Cookie.SameSite = SameSiteMode.Lax;
     o.LoginPath = "/Cuenta/Login";
     o.AccessDeniedPath = "/Cuenta/Login";
-    o.ExpireTimeSpan = CuentaService.VigenciaWeb;
+    o.ExpireTimeSpan = SesionUsuario.VigenciaWeb;
     o.Events = new CookieAuthenticationEvents
     {
         OnValidatePrincipal = Sesion.ValidarCookieAsync,
@@ -103,7 +114,7 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
 servicios.AddAuthorizationBuilder().AddPolicy(AdminEndpoints.Politica, p =>
 {
     p.RequireRole(Rol.Admin);
-    if (opciones.MfaObligatorioAdmin) p.RequireClaim(Sesion.ClaimMfa);
+    if (cuentas.MfaObligatorioAdmin) p.RequireClaim(Sesion.ClaimMfa);
 });
 
 servicios.AddOpenIddict()
@@ -123,6 +134,7 @@ servicios.AddOpenIddict()
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
         o.AddAuthorizeChallenge();
         IntrospeccionSesion.Registrar(o);
+        IntrospeccionTokenLargo.Registrar(o);
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetRefreshTokenLifetime(TimeSpan.FromDays(14));
         // Los access tokens van firmados pero sin cifrar, para que cualquier API pueda validarlos con el JWKS.
         o.DisableAccessTokenEncryption();

@@ -1,0 +1,62 @@
+@page
+@using Sso.Domain
+@model TokensModel
+@{ ViewData["Title"] = "Tokens de larga duración"; }
+<p>Permiten que un script o una integración llame a una API en tu nombre durante un máximo de @(TokenLargaDuracion.MesesMaximo / 12) años. Trátalos como una contraseña y elige la duración más corta que te sirva.</p>
+@if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }
+@if (Model.Valor is not null)
+{
+    <p role="status">Token creado. Cópialo ahora y guárdalo en un gestor de secretos: no se volverá a mostrar.</p>
+    <p><code id="token">@Model.Valor</code></p>
+}
+<h2>Crear un token</h2>
+@if (!Model.TieneMfa)
+{
+    <p>Para crear tokens necesitas la verificación en dos pasos. <a asp-page="ActivarMfa" asp-route-returnUrl="/Cuenta/Tokens">Activar</a></p>
+}
+else if (Model.Apis.Count == 0)
+{
+    <p>No hay ninguna API configurada que admita tokens.</p>
+}
+else
+{
+    <form method="post" asp-page-handler="Crear">
+        <label>Nombre, para reconocerlo después <input name="Nombre" maxlength="@TokenLargaDuracion.NombreMaximo" value="@(Model.Error is null ? "" : Model.Nombre)" required /></label>
+        <label>API
+            <select name="Api" required>
+                @foreach (var api in Model.Apis) { <option value="@api.Id">@api.Nombre</option> }
+            </select>
+        </label>
+        <label>Duración
+            <select name="Meses">
+                <option value="1">1 mes</option>
+                <option value="3">3 meses</option>
+                <option value="6">6 meses</option>
+                <option value="12">1 año</option>
+                <option value="24">2 años</option>
+            </select>
+        </label>
+        <label>Contraseña actual <input name="Password" type="password" autocomplete="current-password" required /></label>
+        <label>Código de verificación <input name="Codigo" autocomplete="one-time-code" required /></label>
+        <button>Crear token</button>
+    </form>
+}
+<h2>Tokens activos</h2>
+@if (Model.Tokens.Count == 0) { <p>No tienes ninguno.</p> }
+<ul class="sesiones">
+    @foreach (var t in Model.Tokens)
+    {
+        <li>
+            <strong>@t.Nombre</strong> para @t.Api
+            <br />Creado el @t.FechaCreado.ToString("yyyy-MM-dd"). Caduca el @t.Expira.ToString("yyyy-MM-dd"). Último uso: @(t.UltimoUso?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "nunca").
+            <form method="post" asp-page-handler="Revocar">
+                <input type="hidden" name="id" value="@t.Guid" />
+                <button>Revocar</button>
+            </form>
+        </li>
+    }
+</ul>
+@if (Model.Tokens.Count > 1)
+{
+    <form method="post" asp-page-handler="RevocarTodos"><button>Revocar todos</button></form>
+}

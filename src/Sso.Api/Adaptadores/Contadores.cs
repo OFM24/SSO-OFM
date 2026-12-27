@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Caching.Memory;
 using StackExchange.Redis;
 
-namespace Sso.Api.Proteccion;
+namespace Sso.Api.Adaptadores;
 
 /// <summary>Contadores por ventana de tiempo fija, para limitar peticiones y detectar ataques.</summary>
 public interface IContadores
@@ -20,17 +20,22 @@ public sealed class ContadoresLocales : IContadores, IDisposable
 
     public Task<long> IncrementarAsync(string clave, TimeSpan ventana)
     {
-        var contador = _cache.GetOrCreate(Claves.De(clave, ventana), e =>
-        {
-            e.Size = 1;
-            e.AbsoluteExpirationRelativeToNow = ventana * 2;
-            return new Contador();
-        })!;
-        return Task.FromResult(Interlocked.Increment(ref contador.Valor));
+        return Task.FromResult(Interlocked.Increment(ref Obtener(Claves.De(clave, ventana), ventana * 2).Valor));
     }
 
     public Task<long> LeerAsync(string clave, TimeSpan ventana) => Task.FromResult(
         Math.Max(Valor(Claves.De(clave, ventana)), Valor(Claves.De(clave, ventana, 1))));
+
+    private Contador Obtener(string clave, TimeSpan duracion)
+    {
+        if (_cache.TryGetValue(clave, out Contador? existente)) return existente!;
+        // GetOrCreate no es atómico: con varias peticiones a la vez, cada una contaría en un contador distinto.
+        lock (_cache)
+        {
+            if (_cache.TryGetValue(clave, out existente)) return existente!;
+            return _cache.Set(clave, new Contador(), new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = duracion });
+        }
+    }
 
     private long Valor(string clave) => _cache.TryGetValue(clave, out Contador? c) ? Interlocked.Read(ref c!.Valor) : 0;
     public void Dispose() => _cache.Dispose();

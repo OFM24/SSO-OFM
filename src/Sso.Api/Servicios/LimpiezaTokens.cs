@@ -1,5 +1,5 @@
-using Artifact.Sso.MySql.Repositories;
 using OpenIddict.Abstractions;
+using Sso.Application;
 
 namespace Sso.Api.Servicios;
 
@@ -8,9 +8,6 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
 {
     /// <summary>Se conservan 14 días, lo que dura un refresh token, para detectar su reutilización.</summary>
     public static readonly TimeSpan Retencion = TimeSpan.FromDays(14);
-
-    /// <summary>Las sesiones terminadas sirven para reconocer dispositivos y redes habituales.</summary>
-    public static readonly TimeSpan RetencionSesiones = TimeSpan.FromDays(180);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -39,6 +36,7 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
         var limite = DateTimeOffset.UtcNow - Retencion;
         return await servicios.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(limite, ct)
             + await servicios.GetRequiredService<IOpenIddictAuthorizationManager>().PruneAsync(limite, ct)
-            + await servicios.GetRequiredService<ISeguridadRepository>().BorrarSesionesAnterioresAsync(DateTime.UtcNow - RetencionSesiones, ct);
+            + await servicios.GetRequiredService<Sesiones>().BorrarAntiguasAsync(ct)
+            + await servicios.GetRequiredService<TokensLargaDuracion>().BorrarAntiguosAsync(ct);
     }
 }

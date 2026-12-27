@@ -1,15 +1,14 @@
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
-using Artifact.Sso.MySql.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using QRCoder;
 using Sso.Api.Servicios;
+using Sso.Application;
+using Sso.Domain;
 
 namespace Sso.Api.Pages.Cuenta;
 
 /// <summary>Accesible con la sesión abierta, o a mitad de login si el rol obliga a tener segundo factor.</summary>
-public class ActivarMfaModel(CuentaService cuentas, MfaService mfa, AlertasService alertas, ISeguridadRepository seguridad) : PageModel
+public class ActivarMfaModel(Sesiones sesiones, GestionMfa mfa) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
     [BindProperty] public string? Codigo { get; set; }
@@ -33,34 +32,26 @@ public class ActivarMfaModel(CuentaService cuentas, MfaService mfa, AlertasServi
     {
         var (usuario, sesion) = await ObtenerAsync(ct);
         if (usuario is null || usuario.MfaActivo) return RedirectToPage("Login", new { ReturnUrl });
-        var contexto = ContextoAcceso.Web(HttpContext);
-
-        // Con la sesión ya abierta se pide la contraseña: quien use un equipo ajeno no debe poder adueñarse de la cuenta.
-        if (sesion is not null) Error = await cuentas.ConfirmarIdentidadAsync(usuario, Password ?? "", null, contexto, ct);
-        else if (usuario.ComprobarAcceso(DateTime.UtcNow) is var estado and not ResultadoAcceso.Permitido) Error = CuentaService.MensajeDe(estado);
-        if (Error is not null) return await MostrarAsync(usuario, sesion, ct);
-
-        Codigos = await mfa.ActivarAsync(usuario, Codigo ?? "", ct);
-        if (Codigos is null)
+        var resultado = await mfa.ActivarAsync(usuario, sesion, Password ?? "", Codigo ?? "", ContextoHttp.Web(HttpContext), ct);
+        if (resultado.Error is not null)
         {
-            Error = CuentaService.MensajeDe(ResultadoAcceso.MfaInvalido);
+            Error = resultado.Error;
             return await MostrarAsync(usuario, sesion, ct);
         }
-        await alertas.CrearAsync(TipoAlerta.MfaModificado, usuario, contexto.Ip, "Se ha activado la verificación en dos pasos.", ct);
-        if (sesion is not null) await seguridad.MarcarMfaAsync(sesion.Guid, ct);
-        else await HttpContext.IniciarAsync(usuario, (await cuentas.CompletarAsync(usuario, contexto, conMfa: true, ct)).Sesion!);
+        Codigos = resultado.Codigos;
+        if (resultado.Sesion is { } nueva) await HttpContext.IniciarAsync(usuario, nueva);
         Response.Headers.CacheControl = "no-store";
         return Page();
     }
 
     private async Task<(Usuario?, SesionUsuario?)> ObtenerAsync(CancellationToken ct) =>
-        await cuentas.ObtenerSesionAsync(User, ct) is { } valida ? (valida.Usuario, valida.Sesion) : (await HttpContext.ObtenerPendienteAsync(), null);
+        await sesiones.ObtenerSesionAsync(User, ct) is { } valida ? (valida.Usuario, valida.Sesion) : (await HttpContext.ObtenerPendienteAsync(), null);
 
     private async Task<IActionResult> MostrarAsync(Usuario usuario, SesionUsuario? sesion, CancellationToken ct)
     {
         PedirPassword = sesion is not null;
-        Clave = Totp.Base32(await mfa.ObtenerPendienteAsync(usuario, ct));
-        var uri = $"otpauth://totp/SSO:{Uri.EscapeDataString(usuario.NombreUsuario)}?secret={Clave}&issuer=SSO&algorithm=SHA1&digits=6&period=30";
+        Clave = Totp.Base32(await mfa.ObtenerSecretoPendienteAsync(usuario, ct));
+        var uri = $"otpauth://totp/SSO:{Uri.EscapeDataString(usuario.NombreUsuario.Valor)}?secret={Clave}&issuer=SSO&algorithm=SHA1&digits=6&period=30";
         using var datos = QRCodeGenerator.GenerateQrCode(uri, QRCodeGenerator.ECCLevel.M);
         Qr = new SvgQRCode(datos).GetGraphic(4);
         Response.Headers.CacheControl = "no-store";

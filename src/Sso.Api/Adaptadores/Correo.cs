@@ -4,18 +4,16 @@ using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using Sso.Application.Puertos;
 
-namespace Sso.Api.Servicios;
-
-public record Mensaje(string Para, string Asunto, string Texto);
+namespace Sso.Api.Adaptadores;
 
 /// <summary>Cola de envío: un login nunca espera al servidor de correo.</summary>
-public class ColaCorreo(IOptions<SsoOptions> opciones)
+public class ColaCorreo(IOptions<SsoOptions> opciones) : ICorreo
 {
     private readonly Channel<Mensaje> _cola = Channel.CreateBounded<Mensaje>(new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest });
     public ChannelReader<Mensaje> Pendientes => _cola.Reader;
 
-    /// <summary>No hace nada si no hay servidor SMTP configurado.</summary>
     public void Encolar(Mensaje mensaje)
     {
         if (opciones.Value.Smtp is not null) _cola.Writer.TryWrite(mensaje);

@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Requiere clonar ArtifacrSQL-OFM junto a este repositorio. -->
+    <ProjectReference Include="..\Sso.Application\Sso.Application.csproj" />
     <ProjectReference Include="..\..\..\ArtifacrSQL-OFM\src\Artifact.Sso.MySql\Artifact.Sso.MySql.csproj" />
   </ItemGroup>
 </Project>

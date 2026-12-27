@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Garnet;
 using Garnet.server;
 using Microsoft.AspNetCore.Hosting;

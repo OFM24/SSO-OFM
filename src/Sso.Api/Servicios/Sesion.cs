@@ -1,7 +1,6 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
+using Sso.Domain;
+using Sso.Application;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -21,15 +20,12 @@ public static class Sesion
     public const string ClaimSesion = "sid";
     public const string ClaimMfa = "sso_mfa";
 
-    public static string Huella(Guid sello) =>
-        Convert.ToHexStringLower(SHA256.HashData(sello.ToByteArray()))[..32];
-
     public static ClaimsPrincipal CrearPrincipal(Usuario usuario, SesionUsuario sesion)
     {
         var identidad = new ClaimsIdentity(
         [
             new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()),
-            new(ClaimTypes.Name, usuario.NombreUsuario),
+            new(ClaimTypes.Name, usuario.NombreUsuario.Valor),
             new(ClaimTypes.Role, usuario.Rol.Nombre),
             new(ClaimSello, usuario.SecurityStamp.ToString()),
             new(ClaimSesion, sesion.Guid.ToString())
@@ -55,29 +51,28 @@ public static class Sesion
     public static async Task<Usuario?> ObtenerPendienteAsync(this HttpContext http)
     {
         var principal = (await http.AuthenticateAsync(EsquemaPendiente)).Principal;
-        if (!Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var guid)) return null;
-        var usuario = await http.RequestServices.GetRequiredService<IUsuarioRepository>().ObtenerAsync(guid, http.RequestAborted);
-        return usuario?.SecurityStamp.ToString() == principal!.FindFirstValue(ClaimSello) ? usuario : null;
+        return await http.RequestServices.GetRequiredService<Sesiones>()
+            .ObtenerPendienteAsync(principal?.FindFirstValue(ClaimTypes.NameIdentifier), principal?.FindFirstValue(ClaimSello), http.RequestAborted);
     }
 
-    public static Task<SesionValida?> ObtenerSesionAsync(this CuentaService cuentas, ClaimsPrincipal? principal, CancellationToken ct = default) =>
-        cuentas.ValidarSesionAsync(principal?.FindFirstValue(ClaimTypes.NameIdentifier), principal?.FindFirstValue(ClaimSello),
-            principal?.FindFirstValue(ClaimSesion), CuentaService.VigenciaWeb, ct);
+    public static Task<SesionValida?> ObtenerSesionAsync(this Sesiones sesiones, ClaimsPrincipal? principal, CancellationToken ct = default) =>
+        sesiones.ValidarAsync(principal?.FindFirstValue(ClaimTypes.NameIdentifier), principal?.FindFirstValue(ClaimSello),
+            principal?.FindFirstValue(ClaimSesion), SesionUsuario.VigenciaWeb, ct);
 
     /// <summary>Cierra la sesión actual y, con ella, los tokens que se emitieron a partir de ella.</summary>
     public static async Task CerrarAsync(this HttpContext http)
     {
         var principal = (await http.AuthenticateAsync(Esquema)).Principal;
         if (Guid.TryParse(principal?.FindFirstValue(ClaimSesion), out var sesion) && Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var usuario))
-            await http.RequestServices.GetRequiredService<ISeguridadRepository>().CerrarSesionAsync(sesion, usuario, http.RequestAborted);
+            await http.RequestServices.GetRequiredService<Sesiones>().CerrarAsync(sesion, usuario, http.RequestAborted);
         await http.SignOutAsync(Esquema);
     }
 
     /// <summary>Revalida la cookie en cada petición: bloqueos, cierres y cambios de contraseña surten efecto al momento.</summary>
     public static async Task ValidarCookieAsync(CookieValidatePrincipalContext contexto)
     {
-        var cuentas = contexto.HttpContext.RequestServices.GetRequiredService<CuentaService>();
-        if (await cuentas.ObtenerSesionAsync(contexto.Principal, contexto.HttpContext.RequestAborted) is { } valida)
+        var sesiones = contexto.HttpContext.RequestServices.GetRequiredService<Sesiones>();
+        if (await sesiones.ObtenerSesionAsync(contexto.Principal, contexto.HttpContext.RequestAborted) is { } valida)
         {
             contexto.ReplacePrincipal(CrearPrincipal(valida.Usuario, valida.Sesion)); // Refleja el rol actual.
             return;

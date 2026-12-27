@@ -2,33 +2,19 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Sso.Api;
 
+/// <summary>Opciones de la web. Las reglas de cuentas están en <see cref="Sso.Application.OpcionesCuentas"/>; ambas se leen de la sección "Sso".</summary>
 public class SsoOptions
 {
     /// <summary>URL pública del SSO (claim "iss"). Sin ella se usa la de cada petición, y un token pedido por una URL no vale en otra.</summary>
     public Uri? Issuer { get; set; }
     public bool AplicarMigraciones { get; set; }
     public bool PermitirRegistro { get; set; } = true;
-    [Range(8, 128)] public int PasswordLongitudMinima { get; set; } = 12;
-    [Range(1, 3650)] public int PasswordVigenciaDias { get; set; } = 90;
-    [Range(0, 50)] public int PasswordHistorico { get; set; } = 5;
-
-    /// <summary>Consulta Have I Been Pwned al registrar o cambiar una contraseña.</summary>
-    public bool ComprobarPasswordsFiltradas { get; set; } = true;
-    [Range(1, 3650)] public int ApiSecretVigenciaDias { get; set; } = 365;
-    [Range(1, 100)] public int MaximoIntentos { get; set; } = 5;
-    [Range(1, 1440)] public int BloqueoMinutos { get; set; } = 15;
-
-    /// <summary>Los administradores no pueden entrar sin segundo factor.</summary>
-    public bool MfaObligatorioAdmin { get; set; } = true;
 
     /// <summary>Por IP, para peticiones con credenciales. Durante un ataque se reduce a la cuarta parte.</summary>
     [Range(1, 1000000)] public int PeticionesPorMinuto { get; set; } = 20;
 
     /// <summary>Por IP, para cualquier petición.</summary>
     [Range(1, 10000000)] public int PeticionesGeneralesPorMinuto { get; set; } = 600;
-
-    /// <summary>Accesos fallidos por minuto, sumando todas las IP, a partir de los que se considera un ataque.</summary>
-    [Range(1, 10000000)] public int UmbralAtaquePorMinuto { get; set; } = 200;
 
     /// <summary>Comprobaciones de credenciales a la vez por instancia. 0: el doble de los núcleos.</summary>
     [Range(0, 10000)] public int CredencialesSimultaneas { get; set; }
@@ -40,9 +26,6 @@ public class SsoOptions
     public List<string> IpsConfianza { get; set; } = [];
 
     public SmtpOptions? Smtp { get; set; }
-
-    /// <summary>Destino de las alertas que afectan a todo el sistema.</summary>
-    public string? EmailAlertas { get; set; }
     public CertificadoOptions? CertificadoFirma { get; set; }
     public CertificadoOptions? CertificadoCifrado { get; set; }
     public List<ClienteOptions> Clientes { get; set; } = [];

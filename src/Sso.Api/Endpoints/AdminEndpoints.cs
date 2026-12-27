@@ -1,7 +1,5 @@
 using System.Security.Claims;
-using Artifact.Sso.MySql.Entities;
-using Artifact.Sso.MySql.Repositories;
-using Sso.Api.Servicios;
+using Sso.Application;
 
 namespace Sso.Api.Endpoints;
 
@@ -19,43 +17,14 @@ public static class AdminEndpoints
                 ? await siguiente(contexto)
                 : Results.BadRequest("Falta la cabecera X-Requested-With."));
 
-        Mapear(grupo, "verificar", (u, _) =>
-        {
-            u.Verificado = true;
-            u.Objeto.Validated = true;
-            return Task.CompletedTask;
-        });
-        Mapear(grupo, "bloquear", (u, s) =>
-        {
-            u.Blocked = true;
-            u.InvalidarSesiones();
-            return s.GetRequiredService<ISeguridadRepository>().CerrarSesionesAsync(u.Guid);
-        });
-        Mapear(grupo, "desbloquear", (u, _) =>
-        {
-            u.Blocked = false;
-            u.BloqueadoHasta = null;
-            u.IntentosFallidos = 0;
-            return Task.CompletedTask;
-        });
-        // Para quien pierde el móvil y los códigos de recuperación.
-        Mapear(grupo, "restablecer-mfa", async (u, s) =>
-        {
-            u.InvalidarSesiones();
-            await s.GetRequiredService<MfaService>().DesactivarAsync(u);
-            await s.GetRequiredService<ISeguridadRepository>().CerrarSesionesAsync(u.Guid);
-            await s.GetRequiredService<AlertasService>().CrearAsync(TipoAlerta.MfaModificado, u, null, "Un administrador ha restablecido el segundo factor de la cuenta.");
-        });
+        Mapear(grupo, "verificar", (casos, guid, admin, ct) => casos.VerificarAsync(guid, admin, ct));
+        Mapear(grupo, "bloquear", (casos, guid, admin, ct) => casos.BloquearAsync(guid, admin, ct));
+        Mapear(grupo, "desbloquear", (casos, guid, admin, ct) => casos.DesbloquearAsync(guid, admin, ct));
+        Mapear(grupo, "revocar-tokens", (casos, guid, admin, ct) => casos.RevocarTokensAsync(guid, admin, ct));
+        Mapear(grupo, "restablecer-mfa", (casos, guid, admin, ct) => casos.RestablecerMfaAsync(guid, admin, ct));
     }
 
-    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<Usuario, IServiceProvider, Task> cambio) =>
-        grupo.MapPost("/" + accion, async (Guid guid, HttpContext http, IUsuarioRepository repo, ILoggerFactory logs) =>
-        {
-            if (await repo.ObtenerAsync(guid, http.RequestAborted) is not { } usuario) return Results.NotFound();
-            await cambio(usuario, http.RequestServices);
-            await repo.GuardarAsync(http.RequestAborted);
-            logs.CreateLogger("Sso.Admin").LogWarning("Administración: {Accion} sobre {UsuarioGuid} por {AdminGuid}",
-                accion, guid, http.User.FindFirstValue(ClaimTypes.NameIdentifier));
-            return Results.NoContent();
-        });
+    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<AdministrarUsuarios, Guid, string?, CancellationToken, Task<bool>> caso) =>
+        grupo.MapPost("/" + accion, async (Guid guid, HttpContext http, AdministrarUsuarios casos) =>
+            await caso(casos, guid, http.User.FindFirstValue(ClaimTypes.NameIdentifier), http.RequestAborted) ? Results.NoContent() : Results.NotFound());
 }

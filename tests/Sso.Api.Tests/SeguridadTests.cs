@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Artifact.Sso.MySql.Entities;
+using Sso.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Sso.Api.Tests;
@@ -61,7 +61,7 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Contains("/Cuenta/Login", (await web.GetAsync("/Cuenta/Sesiones")).Headers.Location!.ToString());
 
         // El código con el que se activó ya está gastado.
-        Assert.Contains("ya se ha usado", await (await MfaAsync(web, SsoFactory.CodigoTotp(secreto))).TextoAsync());
+        Assert.Contains("ya se ha usado", await (await MfaAsync(web, Totp.Codigo(secreto, (await sso.LeerAsync(nombre)).TotpUltimoPaso!.Value))).TextoAsync());
         await sso.OlvidarPasoTotpAsync(nombre);
         Assert.Equal(HttpStatusCode.Redirect, (await MfaAsync(web, SsoFactory.CodigoTotp(secreto))).StatusCode);
         Assert.Contains(nombre, await web.GetStringAsync("/"));
