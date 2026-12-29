@@ -87,6 +87,8 @@ Las aplicaciones se dan de alta en `/Admin/Aplicaciones` o en `Sso:Clientes`. La
 - **URL de vuelta:** se comparan carácter a carácter. Sin comodines y con `https`, salvo `http` en localhost y los esquemas propios de apps móviles (`com.empresa.app:/vuelta`). Si `Sso:Clientes` tiene una que no cumple, el SSO no arranca.
 - **Scopes:** cada aplicación solo puede pedir los que tenga autorizados (`profile`, `email`, `roles`, `offline_access`).
 - **Consentimiento:** con `Consentimiento`, el usuario decide si comparte sus datos y puede retirar el permiso después. Actívalo en aplicaciones de terceros.
+- **Inicio:** con `InicioUri`, la aplicación aparece en «Mis aplicaciones», en el inicio del SSO, a quien puede entrar en ella. Conviene que sea la ruta que empieza el acceso (`https://app.example.com/api/sso/entrar`): así se entra con un clic.
+- **Acceso persona a persona:** con `ExigeRol` no basta con que la empresa tenga la aplicación: el usuario necesita además algún rol de ella. En `Sso:Clientes`, `Roles` crea los que falten al arrancar.
 - **Roles:** con el scope `roles`, el token lleva el rol del usuario en `role` y los de esa aplicación en `roles_aplicacion`. Se crean en la ficha de la aplicación y se asignan en la del usuario.
 
 ## Obtener un JWT con usuario y contraseña
