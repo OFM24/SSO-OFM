@@ -7,6 +7,7 @@
     var administracion = await Menu.AdministracionAsync(Autorizacion, User);
     ViewData["Administracion"] = administracion; // Para que el menú no repita la consulta.
     <p>Sesión iniciada como <strong>@User.Identity.Name</strong>.</p>
+    <partial name="_Lanzador" />
     <section class="bloque">
         <header><h2>Mi cuenta</h2></header>
         <ul class="enlaces">@foreach (var e in Menu.Cuenta) { <li><a asp-page="@e.Pagina">@e.Texto</a><small>@e.Detalle</small></li> }</ul>

@@ -30,6 +30,7 @@
                 <label class="opcion"><input type="checkbox" name="PrimeraParte" value="true" checked="@Model.PrimeraParte" /> Es propia y puede enviar usuario y contraseña a <code>authorize-challenge</code></label>
                 <label class="opcion"><input type="checkbox" name="Introspeccion" value="true" checked="@Model.Introspeccion" /> Es una API y valida tokens (requiere secreto)</label>
                 <label class="opcion"><input type="checkbox" name="ClientCredentials" value="true" checked="@Model.ClientCredentials" /> Puede pedir tokens en su propio nombre (requiere secreto)</label>
+                <label class="opcion"><input type="checkbox" name="ExigeRol" value="true" checked="@Model.ExigeRol" /> Solo entran los usuarios que tengan algún rol de esta aplicación</label>
             </div>
         </section>
         <section class="bloque">
@@ -38,6 +39,7 @@
                 <label>URL de vuelta tras el login, una por línea <textarea name="RedirectUris" rows="3">@Model.RedirectUris</textarea></label>
                 <label>URL de vuelta tras cerrar sesión, una por línea <textarea name="PostLogoutRedirectUris" rows="2">@Model.PostLogoutRedirectUris</textarea></label>
                 <label>URL que recibe el aviso de cierre de sesión (opcional) <input name="LogoutUri" value="@Model.LogoutUri" /></label>
+                <label>URL para abrirla desde el inicio del SSO (opcional) <input name="InicioUri" value="@Model.InicioUri" /></label>
             </div>
         </section>
         <section class="bloque">
@@ -70,7 +72,7 @@
         <header><h2>Acceso</h2></header>
         <div>
             <p><span class="estado @(Model.Habilitada ? "" : "no")">@(Model.Habilitada ? "Habilitada" : "Deshabilitada")</span></p>
-            <p>@(Model.Habilitada ? "Pueden entrar los usuarios de las empresas que la tengan asignada. Se asigna en la ficha de cada empresa." : "No puede entrar ningún usuario.")</p>
+            <p>@(Model.Habilitada ? (Model.ExigeRol ? "Pueden entrar los usuarios con algún rol de esta aplicación cuya empresa la tenga asignada. Los roles se dan en la ficha de cada usuario." : "Pueden entrar los usuarios de las empresas que la tengan asignada. Se asigna en la ficha de cada empresa.") : "No puede entrar ningún usuario.")</p>
             <form method="post" asp-page-handler="Habilitar"><button name="habilitar" value="@(Model.Habilitada ? "false" : "true")" class="@(Model.Habilitada ? "peligro" : "")" data-confirmar="@(Model.Habilitada ? "Ningún usuario podrá entrar en la aplicación. ¿Deshabilitarla?" : null)">@(Model.Habilitada ? "Deshabilitar" : "Habilitar")</button></form>
         </div>
     </section>

@@ -14,6 +14,8 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
 {
     private const string PropiedadAudiencias = "sso:audiencias";
     private const string PropiedadLogout = "sso:logout_uri";
+    private const string PropiedadInicio = "sso:inicio_uri";
+    private const string PropiedadExigeRol = "sso:exige_rol";
 
     public async Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default)
     {
@@ -66,6 +68,8 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
         descriptor.PostLogoutRedirectUris.UnionWith(aplicacion.PostLogoutRedirectUris.Select(u => new Uri(u)));
         descriptor.Properties[PropiedadAudiencias] = JsonSerializer.SerializeToElement(aplicacion.Audiencias);
         descriptor.Properties[PropiedadLogout] = JsonSerializer.SerializeToElement(aplicacion.LogoutUri);
+        descriptor.Properties[PropiedadInicio] = JsonSerializer.SerializeToElement(aplicacion.InicioUri);
+        descriptor.Properties[PropiedadExigeRol] = JsonSerializer.SerializeToElement(aplicacion.ExigeRol);
 
         if (existente is null) await manager.CreateAsync(descriptor, ct);
         else await manager.UpdateAsync(existente, descriptor, ct);
@@ -89,7 +93,9 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
             RedirectUris = [.. d.RedirectUris.Select(u => u.OriginalString)],
             PostLogoutRedirectUris = [.. d.PostLogoutRedirectUris.Select(u => u.OriginalString)],
             Audiencias = Propiedad<string[]>(PropiedadAudiencias) ?? [],
-            LogoutUri = Propiedad<string>(PropiedadLogout)
+            LogoutUri = Propiedad<string>(PropiedadLogout),
+            InicioUri = Propiedad<string>(PropiedadInicio),
+            ExigeRol = Propiedad<bool>(PropiedadExigeRol)
         };
     }
 }

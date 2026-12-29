@@ -37,6 +37,12 @@ public record Aplicacion
     /// <summary>Recibe un aviso firmado cuando se cierra una sesión (OpenID Connect Back-Channel Logout).</summary>
     public string? LogoutUri { get; init; }
 
+    /// <summary>A dónde ir para empezar a usarla. Con ella aparece en el inicio de quien puede entrar.</summary>
+    public string? InicioUri { get; init; }
+
+    /// <summary>Además de tenerla su empresa, el usuario necesita algún rol de esta aplicación: el acceso se da persona a persona.</summary>
+    public bool ExigeRol { get; init; }
+
     /// <exception cref="DominioException">Algún dato no es seguro o no es coherente.</exception>
     public void Validar()
     {
@@ -47,7 +53,7 @@ public record Aplicacion
             throw new DominioException("Para validar tokens o pedirlos en su nombre, la aplicación necesita un secreto.");
         if (Scopes.Except(ScopesDisponibles).FirstOrDefault() is { } scope) throw new DominioException($"El scope '{scope}' no existe.");
         foreach (var uri in RedirectUris.Concat(PostLogoutRedirectUris)) ValidarUri(uri, permitirEsquemaPropio: !Confidencial);
-        if (LogoutUri is not null) ValidarUri(LogoutUri, permitirEsquemaPropio: false);
+        foreach (var uri in new[] { LogoutUri, InicioUri }.OfType<string>()) ValidarUri(uri, permitirEsquemaPropio: false);
     }
 
     /// <summary>OAuth 2.1 compara las URL de vuelta carácter a carácter: no se admiten comodines.</summary>

@@ -83,6 +83,33 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     [Fact]
+    public async Task Una_aplicacion_que_exige_rol_aparece_en_el_inicio_solo_a_quien_se_le_da()
+    {
+        var admin = await AdminAsync();
+        var empresa = Nombre("Club");
+        await CrearEmpresaAsync(admin, empresa);
+        var (ana, luis) = (await sso.RegistrarAsync(), await sso.RegistrarAsync());
+        foreach (var u in new[] { ana, luis }) await sso.AsignarAsync(u, empresa); // La empresa tiene todas las aplicaciones.
+        var (webAna, webLuis) = (sso.Navegador(), sso.Navegador());
+        await webAna.LoginAsync(ana, SsoFactory.Password);
+        await webLuis.LoginAsync(luis, SsoFactory.Password);
+        Assert.DoesNotContain("gimnasio.example.com", await webAna.GetStringAsync("/"));
+        Assert.Contains("error=access_denied", (await webAna.GetAsync(Autorizar("gimnasio"))).Headers.Location!.Query);
+
+        var ficha = await FichaAsync(ana);
+        var rol = Regex.Match(await admin.GetStringAsync(ficha), "name=\"RolesAplicacion\" value=\"([0-9a-f-]{36})\"[^>]*/> atleta").Groups[1].Value;
+        Assert.Equal(HttpStatusCode.Redirect, (await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario", ["RolesAplicacion"] = rol })).StatusCode);
+        Assert.Contains("href=\"https://gimnasio.example.com/entrar\">Gimnasio</a>", await webAna.GetStringAsync("/"));
+        var tokens = await EntrarEnAsync(webAna, "gimnasio", "openid profile roles offline_access");
+        Assert.Equal("atleta", Claims(tokens).GetProperty("roles_aplicacion").GetString());
+        Assert.DoesNotContain("gimnasio.example.com", await webLuis.GetStringAsync("/")); // Misma empresa, sin el rol.
+
+        await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario" }); // Al quitárselo deja de verla y de poder renovar.
+        Assert.DoesNotContain("gimnasio.example.com", await webAna.GetStringAsync("/"));
+        Assert.Equal("invalid_grant", Error(await TokenAsync(webAna, "gimnasio", Refresco(tokens))));
+    }
+
+    [Fact]
     public async Task Deshabilitar_la_matriz_corta_el_acceso_de_las_filiales()
     {
         var admin = await AdminAsync();
