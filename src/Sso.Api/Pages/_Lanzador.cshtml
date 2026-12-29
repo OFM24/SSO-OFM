@@ -1,0 +1,16 @@
+@* Aplicaciones en las que puede entrar quien tiene la sesión abierta. Sin ninguna, no ocupa sitio. *@
+@using Sso.Api.Servicios
+@using Sso.Application
+@inject Sesiones Sesiones
+@inject AccesoAplicaciones Acceso
+@{
+    var valida = await Sesiones.ObtenerSesionAsync(User, Context.RequestAborted);
+    var aplicaciones = valida is null ? [] : await Acceso.LanzadorAsync(valida.Usuario, Context.RequestAborted);
+}
+@if (aplicaciones.Count > 0)
+{
+    <section class="bloque">
+        <header><h2>Mis aplicaciones</h2></header>
+        <ul class="enlaces">@foreach (var a in aplicaciones) { <li><a href="@a.InicioUri">@a.Nombre</a><small>@(new Uri(a.InicioUri!).Host)</small></li> }</ul>
+    </section>
+}
