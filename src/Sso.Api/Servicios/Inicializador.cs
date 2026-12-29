@@ -4,6 +4,7 @@ using Sso.Api.Adaptadores;
 using Sso.Application;
 using Sso.Application.Puertos;
 using Sso.Domain;
+using Sso.Domain.Puertos;
 
 namespace Sso.Api.Servicios;
 
@@ -26,7 +27,7 @@ public static class Inicializador
                 app.Logger.LogWarning("MySQL no impide modificar la auditoría: faltan sus triggers. Los cambios se detectan igualmente. Consulta el README.");
             await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
             foreach (var cliente in opciones.Clientes)
-                await GuardarClienteAsync(servicios.GetRequiredService<IRegistroAplicaciones>(), cliente, opciones.Issuer);
+                await GuardarClienteAsync(servicios.GetRequiredService<IRegistroAplicaciones>(), servicios.GetRequiredService<IRolRepository>(), cliente, opciones.Issuer);
             if (opciones.Issuer is not null) await servicios.GetRequiredService<RegistrarSsoPropio>().EjecutarAsync(opciones.Issuer.AbsoluteUri);
         });
     }
@@ -46,7 +47,7 @@ public static class Inicializador
         log.LogInformation("Primer administrador creado.");
     }
 
-    private static async Task GuardarClienteAsync(IRegistroAplicaciones registro, ClienteOptions cliente, Uri? issuer)
+    private static async Task GuardarClienteAsync(IRegistroAplicaciones registro, IRolRepository roles, ClienteOptions cliente, Uri? issuer)
     {
         var confidencial = !string.IsNullOrEmpty(cliente.ClientSecret);
         var aplicacion = new Aplicacion
@@ -54,10 +55,13 @@ public static class Inicializador
             ClientId = cliente.ClientId, Nombre = cliente.Nombre ?? cliente.ClientId, Confidencial = confidencial, PrimeraParte = cliente.PrimeraParte,
             Introspeccion = cliente.Introspeccion, ClientCredentials = confidencial, Consentimiento = cliente.Consentimiento,
             Scopes = cliente.Scopes.Count > 0 ? cliente.Scopes : Aplicacion.ScopesDisponibles,
-            RedirectUris = cliente.RedirectUris, PostLogoutRedirectUris = cliente.PostLogoutRedirectUris, Audiencias = cliente.Audiencias, LogoutUri = cliente.LogoutUri
+            RedirectUris = cliente.RedirectUris, PostLogoutRedirectUris = cliente.PostLogoutRedirectUris, Audiencias = cliente.Audiencias, LogoutUri = cliente.LogoutUri,
+            InicioUri = cliente.InicioUri, ExigeRol = cliente.ExigeRol
         };
+        List<RolAplicacion> propios;
         try
         {
+            propios = [.. cliente.Roles.Select(r => new RolAplicacion(cliente.ClientId, r))];
             aplicacion.Validar();
         }
         catch (DominioException ex)
@@ -67,5 +71,6 @@ public static class Inicializador
         if (cliente.LogoutUri is not null && issuer is null)
             throw new InvalidOperationException($"Sso:Clientes, '{cliente.ClientId}': LogoutUri requiere definir Sso:Issuer, que firma los avisos.");
         await registro.GuardarAsync(aplicacion, cliente.ClientSecret);
+        foreach (var rol in propios) await roles.CrearAsync(rol); // Si ya existe, no hace nada.
     }
 }

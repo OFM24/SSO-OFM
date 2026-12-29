@@ -24,6 +24,8 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     [BindProperty] public string? RedirectUris { get; set; }
     [BindProperty] public string? PostLogoutRedirectUris { get; set; }
     [BindProperty] public string? LogoutUri { get; set; }
+    [BindProperty] public string? InicioUri { get; set; }
+    [BindProperty] public bool ExigeRol { get; set; }
     [BindProperty] public List<string> Scopes { get; set; } = [];
     [BindProperty] public List<string> Audiencias { get; set; } = [];
     [BindProperty] public string? NombreRol { get; set; }
@@ -51,7 +53,8 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
         {
             ClientId = Id ?? ClientId?.Trim() ?? "", Nombre = Nombre ?? "", Confidencial = Confidencial, Consentimiento = Consentimiento, PrimeraParte = PrimeraParte,
             Introspeccion = Introspeccion, ClientCredentials = ClientCredentials, RedirectUris = Lineas(RedirectUris), PostLogoutRedirectUris = Lineas(PostLogoutRedirectUris),
-            LogoutUri = string.IsNullOrWhiteSpace(LogoutUri) ? null : LogoutUri.Trim(), Scopes = Scopes, Audiencias = Audiencias
+            LogoutUri = string.IsNullOrWhiteSpace(LogoutUri) ? null : LogoutUri.Trim(),
+            InicioUri = string.IsNullOrWhiteSpace(InicioUri) ? null : InicioUri.Trim(), ExigeRol = ExigeRol, Scopes = Scopes, Audiencias = Audiencias
         };
         if (aplicacion.LogoutUri is not null && opciones.Value.Issuer is null) Error = "Para avisar del cierre de sesión hay que definir Sso:Issuer.";
         else (Error, Secreto) = await casos.GuardarAsync(aplicacion, nueva: Id is null, Admin, Contexto, ct);
@@ -100,6 +103,7 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
         (ClientId, Nombre, Confidencial, Consentimiento, PrimeraParte) = (a.ClientId, a.Nombre, a.Confidencial, a.Consentimiento, a.PrimeraParte);
         (Introspeccion, ClientCredentials, LogoutUri) = (a.Introspeccion, a.ClientCredentials, a.LogoutUri);
         (RedirectUris, PostLogoutRedirectUris) = (string.Join('\n', a.RedirectUris), string.Join('\n', a.PostLogoutRedirectUris));
+        (InicioUri, ExigeRol) = (a.InicioUri, a.ExigeRol);
         (Scopes, Audiencias) = ([.. a.Scopes], [.. a.Audiencias]);
         await CargarListasAsync(ct);
         return Page();

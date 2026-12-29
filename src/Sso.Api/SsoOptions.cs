@@ -78,6 +78,15 @@ public class ClienteOptions
 
     /// <summary>URL que recibe un aviso firmado al cerrarse una sesión (OpenID Connect Back-Channel Logout). Requiere Issuer.</summary>
     public string? LogoutUri { get; set; }
+
+    /// <summary>Dirección con la que aparece en el inicio de quien puede entrar en ella.</summary>
+    public string? InicioUri { get; set; }
+
+    /// <summary>Solo entra quien tenga algún rol de esta aplicación, además de tenerla asignada su empresa.</summary>
+    public bool ExigeRol { get; set; }
+
+    /// <summary>Roles propios de la aplicación. Se crean al arrancar; quitarlos de aquí no los borra.</summary>
+    public List<string> Roles { get; set; } = [];
     public List<string> RedirectUris { get; set; } = [];
     public List<string> PostLogoutRedirectUris { get; set; } = [];
 }

@@ -41,7 +41,9 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Sso:Clientes:4:ClientId"] = "otra-api", ["Sso:Clientes:4:ClientSecret"] = "secreto-otra", ["Sso:Clientes:4:Introspeccion"] = "true",
             ["Sso:Clientes:5:ClientId"] = "app-servidor", ["Sso:Clientes:5:ClientSecret"] = "secreto-app", ["Sso:Clientes:5:PrimeraParte"] = "true",
             ["Sso:Clientes:6:ClientId"] = "externa", ["Sso:Clientes:6:RedirectUris:0"] = RedirectUri, ["Sso:Clientes:6:Consentimiento"] = "true",
-            ["Sso:Clientes:6:Scopes:0"] = "profile", ["Sso:Clientes:6:Scopes:1"] = "email", ["Sso:Clientes:6:Scopes:2"] = "offline_access"
+            ["Sso:Clientes:6:Scopes:0"] = "profile", ["Sso:Clientes:6:Scopes:1"] = "email", ["Sso:Clientes:6:Scopes:2"] = "offline_access",
+            ["Sso:Clientes:7:ClientId"] = "gimnasio", ["Sso:Clientes:7:Nombre"] = "Gimnasio", ["Sso:Clientes:7:RedirectUris:0"] = RedirectUri, ["Sso:Clientes:7:InicioUri"] = "https://gimnasio.example.com/entrar",
+            ["Sso:Clientes:7:ExigeRol"] = "true", ["Sso:Clientes:7:Roles:0"] = "atleta"
         }) builder.UseSetting(clave, valor);
         builder.ConfigureTestServices(s =>
         {
