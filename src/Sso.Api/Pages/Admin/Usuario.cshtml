@@ -77,7 +77,7 @@
 <section class="bloque">
     <header><h2>Accesos a otras empresas</h2><p>Para administrar empresas distintas de la suya.</p></header>
     <div>
-        @if (ficha.Accesos.Count == 0) { <p>No tiene ninguno.</p> }
+        @if (ficha.Accesos.Count == 0) { <p class="vacio">No tiene ninguno.</p> }
         <ul class="lista">
             @foreach (var a in ficha.Accesos)
             {

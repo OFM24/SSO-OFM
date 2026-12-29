@@ -12,7 +12,7 @@
 <section class="bloque">
     <header><h2>Tokens activos</h2></header>
     <div>
-        @if (Model.Tokens.Count == 0) { <p>No tienes ninguno.</p> }
+        @if (Model.Tokens.Count == 0) { <p class="vacio">No tienes ninguno.</p> }
         <ul class="lista">
             @foreach (var t in Model.Tokens)
             {
