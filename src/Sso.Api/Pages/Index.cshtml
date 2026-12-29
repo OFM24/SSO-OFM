@@ -6,18 +6,17 @@
     ViewData["Title"] = "Inicio";
     var administracion = await Menu.AdministracionAsync(Autorizacion, User);
     ViewData["Administracion"] = administracion; // Para que el menú no repita la consulta.
-    <p>Sesión iniciada como <strong>@User.Identity.Name</strong>.</p>
+    <div class="portada">
+        <div><h1>Inicio</h1><p>Sesión iniciada como <strong>@User.Identity.Name</strong>.</p></div>
+        <div class="formas"></div>
+    </div>
     <partial name="_Lanzador" />
-    <section class="bloque">
-        <header><h2>Mi cuenta</h2></header>
-        <ul class="enlaces">@foreach (var e in Menu.Cuenta) { <li><a asp-page="@e.Pagina">@e.Texto</a><small>@e.Detalle</small></li> }</ul>
-    </section>
+    <h2 class="grupo">Mi cuenta</h2>
+    <ul class="tarjetas principal">@foreach (var e in Menu.Cuenta) { <li><a asp-page="@e.Pagina">@e.Texto<small>@e.Detalle</small></a></li> }</ul>
     @if (administracion.Count > 0)
     {
-        <section class="bloque">
-            <header><h2>Administración</h2></header>
-            <ul class="enlaces">@foreach (var e in administracion) { <li><a asp-page="@e.Pagina">@e.Texto</a><small>@e.Detalle</small></li> }</ul>
-        </section>
+        <h2 class="grupo">Administración</h2>
+        <ul class="tarjetas">@foreach (var e in administracion) { <li><a asp-page="@e.Pagina">@e.Texto<small>@e.Detalle</small></a></li> }</ul>
     }
 }
 else
