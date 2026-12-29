@@ -99,7 +99,7 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var ficha = await FichaAsync(ana);
         var rol = Regex.Match(await admin.GetStringAsync(ficha), "name=\"RolesAplicacion\" value=\"([0-9a-f-]{36})\"[^>]*/> atleta").Groups[1].Value;
         Assert.Equal(HttpStatusCode.Redirect, (await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario", ["RolesAplicacion"] = rol })).StatusCode);
-        Assert.Contains("href=\"https://gimnasio.example.com/entrar\">Gimnasio</a>", await webAna.GetStringAsync("/"));
+        Assert.Contains("href=\"https://gimnasio.example.com/entrar\">Gimnasio<", await webAna.GetStringAsync("/"));
         var tokens = await EntrarEnAsync(webAna, "gimnasio", "openid profile roles offline_access");
         Assert.Equal("atleta", Claims(tokens).GetProperty("roles_aplicacion").GetString());
         Assert.DoesNotContain("gimnasio.example.com", await webLuis.GetStringAsync("/")); // Misma empresa, sin el rol.

@@ -9,8 +9,6 @@
 }
 @if (aplicaciones.Count > 0)
 {
-    <section class="bloque">
-        <header><h2>Mis aplicaciones</h2></header>
-        <ul class="enlaces">@foreach (var a in aplicaciones) { <li><a href="@a.InicioUri">@a.Nombre</a><small>@(new Uri(a.InicioUri!).Host)</small></li> }</ul>
-    </section>
+    <h2 class="grupo">Mis aplicaciones</h2>
+    <ul class="tarjetas">@foreach (var a in aplicaciones) { <li><a href="@a.InicioUri">@a.Nombre<small>@(new Uri(a.InicioUri!).Host)</small></a></li> }</ul>
 }

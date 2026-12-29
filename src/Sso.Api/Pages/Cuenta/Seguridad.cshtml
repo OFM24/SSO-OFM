@@ -30,7 +30,7 @@
 <section class="bloque">
     <header><h2>Alertas recientes</h2><p>Si no reconoces algo, cambia la contraseña.</p></header>
     <div>
-        @if (Model.Alertas.Count == 0) { <p>No hay alertas.</p> }
+        @if (Model.Alertas.Count == 0) { <p class="vacio">No hay alertas.</p> }
         <ul class="registro">
             @foreach (var a in Model.Alertas)
             {

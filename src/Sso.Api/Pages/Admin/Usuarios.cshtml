@@ -2,7 +2,7 @@
 @model UsuariosModel
 @{ ViewData["Title"] = "Usuarios"; }
 <form method="get" class="buscar"><label>El nombre o el email empieza por <input name="Texto" type="search" value="@Model.Texto" /></label><button>Buscar</button></form>
-@if (Model.Lista.Count == 0) { <p>No hay ningún usuario que coincida.</p> }
+@if (Model.Lista.Count == 0) { <p class="vacio">No hay ningún usuario que coincida.</p> }
 else
 {
     <div class="tabla">

@@ -2,7 +2,7 @@
 @using Sso.Api.Servicios
 @model AplicacionesModel
 @{ ViewData["Title"] = "Aplicaciones autorizadas"; }
-@if (Model.Lista.Count == 0) { <p>No has dado permiso a ninguna aplicación externa.</p> }
+@if (Model.Lista.Count == 0) { <p class="vacio">No has dado permiso a ninguna aplicación externa.</p> }
 <ul class="lista">
     @foreach (var c in Model.Lista)
     {
