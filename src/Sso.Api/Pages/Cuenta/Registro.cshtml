@@ -3,7 +3,7 @@
 @{ ViewData["Title"] = "Crear cuenta"; ViewData["Foco"] = true; }
 @if (Model.Creado)
 {
-    <p role="status">Cuenta creada. Podrás entrar cuando un administrador la verifique y confirme tu empresa.</p>
+    <p role="status">Solicitud recibida. Podrás entrar cuando un administrador verifique la cuenta y confirme tu empresa. Si ese email o ese nombre ya estaban en uso, te lo decimos por correo.</p>
     return;
 }
 @if (Model.Error is not null) { <p class="error" role="alert">@Model.Error</p> }

@@ -15,6 +15,10 @@ public class Auditoria(IAuditoriaRepository repositorio, TimeProvider reloj)
     public Task<IReadOnlyList<EventoAuditoria>> UltimosAsync(Guid? usuario, int cantidad, long? antesDe = null, CancellationToken ct = default) =>
         repositorio.UltimosAsync(usuario, cantidad, antesDe, ct);
 
+    /// <summary>Un usuario con la sesión abierta entra, o no puede entrar, en una aplicación.</summary>
+    public Task RegistrarAplicacionAsync(Guid usuario, ContextoAcceso contexto, ResultadoAcceso resultado, CancellationToken ct = default) =>
+        RegistrarAsync(TipoEvento.Acceso, usuario, contexto, $"Aplicación {contexto.Cliente}.", resultado, ct: ct);
+
     /// <param name="scopes">Nulo si el usuario retira el permiso.</param>
     public Task RegistrarConsentimientoAsync(Guid usuario, string clientId, IEnumerable<string>? scopes, ContextoAcceso contexto, CancellationToken ct = default) =>
         RegistrarAsync(scopes is null ? TipoEvento.ConsentimientoRetirado : TipoEvento.ConsentimientoConcedido, usuario, contexto,

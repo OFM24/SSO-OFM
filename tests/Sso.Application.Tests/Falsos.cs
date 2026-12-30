@@ -46,8 +46,11 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         Task.FromResult(Usuarios.Any(u => u.NombreUsuario == nombreUsuario || u.Email == email));
     public Task<bool> HayAdministradorAsync(CancellationToken ct = default) => Task.FromResult(Usuarios.Any(u => u.Rol.Codigo == CodigoRol.Admin));
     public Task<IReadOnlyList<string>> UltimosPasswordHashAsync(Guid guid, int cantidad, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([.. _historico]);
-    public Task<bool> RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default) =>
-        Task.FromResult((Fallos[guid] = Fallos.GetValueOrDefault(guid) + 1) == maximo);
+    public Task<bool> RegistrarFalloAsync(Guid guid, int maximo, DateTime bloqueadoHastaUtc, CancellationToken ct = default)
+    {
+        UltimoBloqueo = bloqueadoHastaUtc;
+        return Task.FromResult((Fallos[guid] = Fallos.GetValueOrDefault(guid) + 1) == maximo);
+    }
     public void Agregar(Usuario usuario) => Usuarios.Add(usuario);
     public void AgregarHistorico(Usuario usuario) => _historico.Add(usuario.PasswordHash);
     public Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, IReadOnlyCollection<Guid>? ramas = null, CancellationToken ct = default) =>
@@ -131,6 +134,10 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public Task<bool> EstaFiltradaAsync(string password, CancellationToken ct = default) => Task.FromResult(Filtrada);
     public void Encolar(Mensaje mensaje) => Correos.Add(mensaje);
     public Task<bool> RegistrarFalloAsync() => Task.FromResult(false);
+    public int Bloqueos { get; private set; }
+    public DateTime? UltimoBloqueo { get; private set; }
+    public Task<int> BloqueosRecientesAsync(Guid usuario) => Task.FromResult(Bloqueos);
+    public Task RegistrarBloqueoAsync(Guid usuario) { Bloqueos++; Fallos[usuario] = 0; return Task.CompletedTask; }
 
     public IServiceProvider Servicios(TimeProvider reloj) => new ServiceCollection().AddLogging().AddOptions()
         .AddSingleton(reloj).AddSsoApplication()

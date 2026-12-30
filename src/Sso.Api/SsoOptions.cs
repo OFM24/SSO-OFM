@@ -28,6 +28,16 @@ public class SsoOptions
     public SmtpOptions? Smtp { get; set; }
     public CertificadoOptions? CertificadoFirma { get; set; }
     public CertificadoOptions? CertificadoCifrado { get; set; }
+
+    /// <summary>
+    /// Los que se han sustituido. Se siguen publicando o usando para leer lo antiguo, pero no para firmar ni cifrar nada nuevo: así se rotan sin echar a nadie.
+    /// Deben caducar antes que el actual.
+    /// </summary>
+    public List<CertificadoOptions> CertificadosFirmaAnteriores { get; set; } = [];
+    public List<CertificadoOptions> CertificadosCifradoAnteriores { get; set; } = [];
+
+    /// <summary>Autoridad que firma el certificado de MySQL (fichero PEM). Con ella se comprueba quién contesta, además de cifrar.</summary>
+    public string? MySqlCa { get; set; }
     public List<ClienteOptions> Clientes { get; set; } = [];
 }
 

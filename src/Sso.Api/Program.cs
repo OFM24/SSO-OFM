@@ -1,9 +1,12 @@
 using System.Security.Cryptography.X509Certificates;
 using Artifact.Sso.MySql;
 using Artifact.Sso.MySql.Context;
+using Artifact.Sso.MySql.Migrations;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption;
+using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption.ConfigurationModel;
 using Microsoft.AspNetCore.HttpOverrides;
 using Sso.Api;
 using Sso.Api.Adaptadores;
@@ -36,7 +39,11 @@ builder.WebHost.ConfigureKestrel(k =>
     k.Limits.MaxConcurrentConnections = 10_000;
 });
 
+// Fuera de Development no se habla con MySQL en claro. Por defecto el driver lo intenta y, si no puede cifrar, sigue sin avisar.
+if (!builder.Environment.IsDevelopment()) ConexionSegura.Endurecer(builder.Configuration, opciones.MySqlCa);
 servicios.AddSsoMySql(builder.Configuration);
+// Con otro usuario para el esquema, el de cada día no puede borrar tablas ni quitar la protección de la auditoría.
+if (builder.Configuration.GetConnectionString("SsoMigraciones") is { Length: > 0 } migraciones) servicios.AddSingleton(new DataBaseInitializer(migraciones));
 servicios.AddSsoApplication();
 
 // Adaptadores de los puertos de Sso.Application; los de persistencia los registra AddSsoMySql.
@@ -93,13 +100,19 @@ if (opciones.Proxies.Count > 0)
 
 servicios.AddHostedService<LimpiezaTokens>();
 servicios.AddRazorPages();
+servicios.AddAntiforgery(o => (o.Cookie.Name, o.Cookie.SecurePolicy, o.Cookie.SameSite) = ("__Host-sso-formulario", CookieSecurePolicy.Always, SameSiteMode.Strict));
+servicios.AddHsts(o => (o.MaxAge, o.IncludeSubDomains) = (TimeSpan.FromDays(365), true));
 
 // Claves en MySQL para que todas las instancias lean las mismas cookies y secretos TOTP.
-var proteccion = servicios.AddDataProtection().SetApplicationName("SSO-OFM").PersistKeysToDbContext<SsoDbContext>();
+var proteccion = servicios.AddDataProtection().SetApplicationName("SSO-OFM").PersistKeysToDbContext<SsoDbContext>()
+    // Cifrado autenticado en una sola pasada. Las claves ya creadas siguen leyendo lo que cifraron.
+    .UseCryptographicAlgorithms(new AuthenticatedEncryptorConfiguration { EncryptionAlgorithm = EncryptionAlgorithm.AES_256_GCM, ValidationAlgorithm = ValidationAlgorithm.HMACSHA256 });
+X509Certificate2[] firmas = [], cifrados = [];
 if (!builder.Environment.IsDevelopment())
 {
-    var cifrado = Cargar(opciones.CertificadoCifrado, "CertificadoCifrado");
-    proteccion.ProtectKeysWithCertificate(cifrado).UnprotectKeysWithAnyCertificate(cifrado);
+    firmas = CargarTodos(opciones.CertificadoFirma, opciones.CertificadosFirmaAnteriores, "CertificadoFirma");
+    cifrados = CargarTodos(opciones.CertificadoCifrado, opciones.CertificadosCifradoAnteriores, "CertificadoCifrado");
+    proteccion.ProtectKeysWithCertificate(cifrados[0]).UnprotectKeysWithAnyCertificate(cifrados);
 }
 
 servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
@@ -150,9 +163,10 @@ servicios.AddOpenIddict()
         o.AllowAuthorizationCodeFlow().RequireProofKeyForCodeExchange().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
         o.Configure(c => c.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain)); // Solo S256.
         o.RegisterScopes(Scopes.Email, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
-        o.RegisterClaims(Claims.Name, Claims.Email, Claims.Role, ConnectEndpoints.ClaimRolesAplicacion, EmisorTokens.ClaimEmpresa, EmisorTokens.ClaimEmpresaId, Sesion.ClaimSesion);
+        o.RegisterClaims(Claims.Name, Claims.Email, Claims.Role, ConnectEndpoints.ClaimRolesAplicacion, EmisorTokens.ClaimEmpresa, EmisorTokens.ClaimEmpresaId, Sesion.ClaimSesion, Claims.AuthenticationTime, Claims.AuthenticationMethodReference, Claims.AuthenticationContextReference);
         o.AddEventHandler<HandleConfigurationRequestContext>(h => h.UseInlineHandler(contexto =>
         {
+            contexto.Metadata["acr_values_supported"] = new System.Text.Json.Nodes.JsonArray(EmisorTokens.NivelMfa);
             contexto.Metadata["backchannel_logout_supported"] = true;
             contexto.Metadata["backchannel_logout_session_supported"] = true;
             return default;
@@ -161,6 +175,8 @@ servicios.AddOpenIddict()
         IntrospeccionSesion.Registrar(o);
         IntrospeccionTokenLargo.Registrar(o);
         RefreshReutilizado.Registrar(o);
+        // El código se canjea al momento: cuanto menos dure, menos sirve robado.
+        o.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(1));
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetRefreshTokenLifetime(TimeSpan.FromDays(14));
         // Cada refresh token sirve una vez, sin margen: usarlo de nuevo cierra la sesión (RefreshReutilizado).
         o.SetRefreshTokenReuseLeeway(TimeSpan.Zero);
@@ -170,8 +186,10 @@ servicios.AddOpenIddict()
         if (builder.Environment.IsDevelopment())
             o.AddEphemeralEncryptionKey().AddEphemeralSigningKey(); // Los tokens dejan de valer al reiniciar.
         else
-            o.AddSigningCertificate(Cargar(opciones.CertificadoFirma, "CertificadoFirma"))
-                .AddEncryptionCertificate(Cargar(opciones.CertificadoCifrado, "CertificadoCifrado"));
+        {
+            foreach (var certificado in firmas) o.AddSigningCertificate(certificado); // Firma con el que caduca más tarde y publica todos.
+            foreach (var certificado in cifrados) o.AddEncryptionCertificate(certificado);
+        }
 
         o.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough()
             .EnableUserInfoEndpointPassthrough().EnableEndSessionEndpointPassthrough();
@@ -190,14 +208,22 @@ app.UseMiddleware<LimitePeticiones>();
 app.UseHttpsRedirection();
 app.Use((http, siguiente) =>
 {
-    http.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
-    http.Response.Headers.XContentTypeOptions = "nosniff";
+    var cabeceras = http.Response.Headers;
+    // Sin form-action a propósito: tras el login el navegador vuelve a la aplicación, que está en otro dominio, y Chrome lo aplicaría a esa redirección.
+    cabeceras.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+    cabeceras.XContentTypeOptions = "nosniff";
+    cabeceras.XFrameOptions = "DENY";
+    cabeceras["Referrer-Policy"] = "no-referrer"; // Las direcciones de vuelta llevan códigos.
+    cabeceras["Permissions-Policy"] = "accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=(), publickey-credentials-get=(self), publickey-credentials-create=(self)";
+    cabeceras["Cross-Origin-Opener-Policy"] = "same-origin";
+    cabeceras.CacheControl = "no-store, no-cache, must-revalidate, private"; // Los estáticos con ?v= la cambian.
+    cabeceras.Pragma = "no-cache";
     return siguiente(http);
 });
 app.UseStaticFiles(new StaticFileOptions
 {
     // Las páginas los piden con ?v=<hash>: se guardan y no gastan el límite de peticiones en cada visita.
-    OnPrepareResponse = c => { if (c.Context.Request.Query.ContainsKey("v")) c.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"; }
+    OnPrepareResponse = c => { if (c.Context.Request.Query.ContainsKey("v")) c.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"; c.Context.Response.Headers.Remove("Pragma"); }
 });
 app.UseRouting();
 app.UseAuthentication();
@@ -215,6 +241,13 @@ static Task RedirigirOEstado(Microsoft.AspNetCore.Authentication.RedirectContext
     if (contexto.Request.Path.StartsWithSegments("/admin") && (estado == StatusCodes.Status403Forbidden || !HttpMethods.IsGet(contexto.Request.Method))) contexto.Response.StatusCode = estado;
     else contexto.Response.Redirect(contexto.RedirectUri);
     return Task.CompletedTask;
+}
+
+static X509Certificate2[] CargarTodos(CertificadoOptions? actual, List<CertificadoOptions> anteriores, string nombre)
+{
+    X509Certificate2[] todos = [Cargar(actual, nombre), .. anteriores.Select(c => Cargar(c, nombre))];
+    // OpenIddict elige el que caduca más tarde: si fuera uno anterior, se seguiría usando el que se quiere retirar.
+    return todos.Skip(1).All(c => c.NotAfter < todos[0].NotAfter) ? todos : throw new InvalidOperationException($"Sso:{nombre} debe caducar después que los anteriores.");
 }
 
 static X509Certificate2 Cargar(CertificadoOptions? certificado, string nombre) => certificado switch

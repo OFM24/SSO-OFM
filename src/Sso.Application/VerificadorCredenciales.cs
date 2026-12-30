@@ -8,7 +8,7 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 /// <summary>Comprueba contraseña y segundo factor, cuenta los fallos y audita. Lo comparten los demás casos de uso.</summary>
-public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPassword passwords, SegundoFactor mfa, Alertas alertas, Auditoria auditoria,
+public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPassword passwords, SegundoFactor mfa, Alertas alertas, Auditoria auditoria, IDeteccionAtaques ataques,
     TimeProvider reloj, IOptions<OpcionesCuentas> opciones, ILogger<VerificadorCredenciales> log)
 {
     private readonly OpcionesCuentas _opciones = opciones.Value;
@@ -78,9 +78,13 @@ public class VerificadorCredenciales(IUsuarioRepository usuarios, IHasherPasswor
 
     private async Task RegistrarFalloAsync(Usuario usuario, string? ip, CancellationToken ct)
     {
-        if (await usuarios.RegistrarFalloAsync(usuario.Guid, _opciones.MaximoIntentos, reloj.Ahora().AddMinutes(_opciones.BloqueoMinutos), ct))
-            await alertas.CrearAsync(TipoAlerta.CuentaBloqueadaPorFallos, usuario, ip,
-                $"Cuenta bloqueada {_opciones.BloqueoMinutos} minutos tras {_opciones.MaximoIntentos} intentos fallidos.", ct);
+        // Cada bloqueo del mismo día dura el doble que el anterior, hasta ocho veces. Más daría a cualquiera la forma de dejar fuera a otro.
+        var minutos = _opciones.BloqueoMinutos * (1 << Math.Min(3, await ataques.BloqueosRecientesAsync(usuario.Guid)));
+        if (await usuarios.RegistrarFalloAsync(usuario.Guid, _opciones.MaximoIntentos, reloj.Ahora().AddMinutes(minutos), ct))
+        {
+            await ataques.RegistrarBloqueoAsync(usuario.Guid);
+            await alertas.CrearAsync(TipoAlerta.CuentaBloqueadaPorFallos, usuario, ip, $"Cuenta bloqueada {minutos} minutos tras {_opciones.MaximoIntentos} intentos fallidos.", ct);
+        }
         await alertas.RegistrarFalloAsync(ct);
     }
 }

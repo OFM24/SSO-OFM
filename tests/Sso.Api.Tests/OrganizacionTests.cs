@@ -57,7 +57,7 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var html = await admin.GetStringAsync("/Admin/Empresas");
         Assert.True(html.IndexOf(matriz, StringComparison.Ordinal) < html.IndexOf(filial, StringComparison.Ordinal));
 
-        Assert.Matches($"padding-left:2rem\"><a[^>]*>{filial}<", html); // Sangrada bajo su matriz.
+        Assert.Matches($"nivel-1\"><a[^>]*>{filial}<", html); // Sangrada bajo su matriz.
 
         var nombre = await sso.RegistrarAsync(verificado: false);
         var ficha = await FichaAsync(nombre);

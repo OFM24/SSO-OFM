@@ -217,3 +217,6 @@ th { color: var(--tenue); font-size: .875rem; font-weight: 500; letter-spacing: 
     .js .tabla td:empty { display: none; }
 }
 @media (min-width: 601px) { .tabla table { min-width: 46rem; } } /* Antes que partir palabras, se desplaza dentro de su tarjeta. */
+
+/* Cuánto se mete cada empresa bajo su matriz. En clases, y no en la página: la política de contenido no admite estilos sueltos. */
+.nivel-1 { padding-left: 2rem; } .nivel-2 { padding-left: 4rem; } .nivel-3 { padding-left: 6rem; } .nivel-4 { padding-left: 8rem; } .nivel-5 { padding-left: 10rem; } .nivel-6 { padding-left: 12rem; } .nivel-7 { padding-left: 14rem; } .nivel-8 { padding-left: 16rem; } .nivel-9 { padding-left: 18rem; } .nivel-10 { padding-left: 20rem; } .nivel-11 { padding-left: 22rem; } .nivel-12 { padding-left: 24rem; }

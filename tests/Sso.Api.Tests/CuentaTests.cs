@@ -110,7 +110,6 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     [Theory]
-    [InlineData("admin", "x@example.com", "clave-larga-valida", "no están disponibles")]
     [InlineData("con@arroba", "x@example.com", "clave-larga-valida", "nombre de usuario debe")]
     [InlineData("valido1", "no-es-email", "clave-larga-valida", "email no es válido")]
     [InlineData("valido1", "x@example.com", "corta", "La contraseña debe tener")]
@@ -131,7 +130,7 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.All(sso.Filtraciones.Rutas, r => Assert.Matches("^/range/[0-9A-F]{5}$", r));
 
         sso.Filtraciones.Caido = true; // Si el servicio no responde, no se bloquea el registro.
-        try { Assert.Contains("Cuenta creada", await RegistrarAsync("filtrada2")); }
+        try { Assert.Contains("Solicitud recibida", await RegistrarAsync("filtrada2")); }
         finally { sso.Filtraciones.Caido = false; }
     }
 

@@ -126,6 +126,19 @@ public class CasosDeUsoTests
     }
 
     [Fact]
+    public async Task Cada_bloqueo_dura_el_doble_que_el_anterior_hasta_un_tope()
+    {
+        await CrearAsync();
+        var duraciones = new List<double>();
+        for (var vez = 0; vez < 5; vez++)
+        {
+            for (var i = 0; i < 5; i++) await LoginAsync("incorrecta");
+            duraciones.Add((_falsos.UltimoBloqueo!.Value - _reloj.GetUtcNow().UtcDateTime).TotalMinutes);
+        }
+        Assert.Equal([15, 30, 60, 120, 120], duraciones);
+    }
+
+    [Fact]
     public async Task Solo_avisa_de_accesos_desde_un_origen_nuevo_si_hay_otros_anteriores()
     {
         await CrearAsync();
@@ -157,7 +170,13 @@ public class CasosDeUsoTests
     {
         await CrearAsync();
         var registro = Caso<RegistrarUsuario>();
-        Assert.Contains("no están disponibles", await registro.EjecutarAsync("ana", "otra@example.com", Password, "Acme"));
+        // Ni la respuesta ni el resultado dicen que ya existe: se entera quien recibe el correo.
+        foreach (var (nombre, email) in new[] { ("ana", "otra@example.com"), ("otra", "ana@example.com") })
+        {
+            Assert.Null(await registro.EjecutarAsync(nombre, email, Password, "Acme"));
+            Assert.Equal(email, _falsos.Correos[^1].Para);
+        }
+        Assert.Single(_falsos.Usuarios);
         _falsos.Filtrada = true;
         Assert.Contains("filtraciones", await registro.EjecutarAsync("eva", "eva@example.com", Password, "Acme"));
         Assert.Single(_falsos.Usuarios);
