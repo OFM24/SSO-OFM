@@ -13,7 +13,13 @@ public class CifradorSecretos(IDataProtectionProvider proteccion) : ICifradorSec
 
     public byte[]? Descifrar(string cifrado, Guid usuario)
     {
-        try { return Protector(usuario).Unprotect(Convert.FromBase64String(cifrado)); }
-        catch (CryptographicException) { return null; }
+        try
+        {
+            return Protector(usuario).Unprotect(Convert.FromBase64String(cifrado));
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
     }
 }

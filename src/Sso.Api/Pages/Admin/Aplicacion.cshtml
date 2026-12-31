@@ -45,7 +45,7 @@
         <section class="bloque">
             <header><h2>Scopes autorizados</h2><p>Los datos del usuario que puede pedir.</p></header>
             <div>
-                @foreach (var s in Aplicacion.ScopesDisponibles)
+                @foreach (var s in ClienteOidc.ScopesDisponibles)
                 {
                     <label class="opcion"><input type="checkbox" name="Scopes" value="@s" checked="@Model.Scopes.Contains(s)" /> <code>@s</code></label>
                 }

@@ -30,7 +30,9 @@ public class HasherPasswordTests
     [Fact]
     public void Reconoce_los_PBKDF2_anteriores_para_renovarlos()
     {
-        var anterior = new PasswordHasher<object>(Microsoft.Extensions.Options.Options.Create(new PasswordHasherOptions { IterationCount = 210_000 })).HashPassword(null!, "una-clave-larga");
+        var anterior = new PasswordHasher<object>(
+            Microsoft.Extensions.Options.Options.Create(new PasswordHasherOptions { IterationCount = 210_000 })
+        ).HashPassword(null!, "una-clave-larga");
         Assert.True(_hasher.Verificar(anterior, "una-clave-larga"));
         Assert.False(_hasher.Verificar(anterior, "otra-clave-larga"));
         Assert.True(_hasher.NecesitaRenovarse(anterior));

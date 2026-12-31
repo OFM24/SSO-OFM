@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Sso.Api.Adaptadores;
 using Sso.Api.Servicios;
 using Sso.Domain;
 
@@ -23,29 +24,61 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
 {
     private const string Verificador = "verificador-pkce-de-prueba-con-longitud-suficiente-0123456789";
 
-    internal static string Autorizar(string cliente, string scope = "openid profile offline_access", string uri = SsoFactory.RedirectUri, string extra = "") =>
-        QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
-        {
-            ["client_id"] = cliente, ["response_type"] = "code", ["scope"] = scope, ["redirect_uri"] = uri, ["code_challenge_method"] = "S256",
-            ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador)))
-        }) + extra;
+    internal static string Autorizar(
+        string cliente,
+        string scope = "openid profile offline_access",
+        string uri = SsoFactory.RedirectUri,
+        string extra = ""
+    ) =>
+        QueryHelpers.AddQueryString(
+            "/connect/authorize",
+            new Dictionary<string, string?>
+            {
+                ["client_id"] = cliente,
+                ["response_type"] = "code",
+                ["scope"] = scope,
+                ["redirect_uri"] = uri,
+                ["code_challenge_method"] = "S256",
+                ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador))),
+            }
+        ) + extra;
 
-    internal static async Task<JsonElement> TokenAsync(HttpClient web, string cliente, Dictionary<string, string> campos, string? secreto = null)
+    internal static async Task<JsonElement> TokenAsync(
+        HttpClient web,
+        string cliente,
+        Dictionary<string, string> campos,
+        string? secreto = null
+    )
     {
         campos["client_id"] = cliente;
-        if (secreto is not null) campos["client_secret"] = secreto;
+        if (secreto is not null)
+            campos["client_secret"] = secreto;
         return await (await web.PostAsync("/connect/token", new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static async Task<JsonElement> CanjearAsync(HttpClient web, string cliente, Uri vuelta, string? secreto = null) => await TokenAsync(web, cliente, new()
-    {
-        ["grant_type"] = "authorization_code", ["code"] = QueryHelpers.ParseQuery(vuelta.Query)["code"].ToString(), ["redirect_uri"] = SsoFactory.RedirectUri, ["code_verifier"] = Verificador
-    }, secreto);
+    private static async Task<JsonElement> CanjearAsync(HttpClient web, string cliente, Uri vuelta, string? secreto = null) =>
+        await TokenAsync(
+            web,
+            cliente,
+            new()
+            {
+                ["grant_type"] = "authorization_code",
+                ["code"] = QueryHelpers.ParseQuery(vuelta.Query)["code"].ToString(),
+                ["redirect_uri"] = SsoFactory.RedirectUri,
+                ["code_verifier"] = Verificador,
+            },
+            secreto
+        );
 
-    internal static async Task<JsonElement> EntrarEnAsync(HttpClient web, string cliente, string scope = "openid profile offline_access", string? secreto = null) =>
-        await CanjearAsync(web, cliente, (await web.GetAsync(Autorizar(cliente, scope))).Headers.Location!, secreto);
+    internal static async Task<JsonElement> EntrarEnAsync(
+        HttpClient web,
+        string cliente,
+        string scope = "openid profile offline_access",
+        string? secreto = null
+    ) => await CanjearAsync(web, cliente, (await web.GetAsync(Autorizar(cliente, scope))).Headers.Location!, secreto);
 
-    internal static Dictionary<string, string> Refresco(JsonElement tokens) => new() { ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()! };
+    internal static Dictionary<string, string> Refresco(JsonElement tokens) =>
+        new() { ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()! };
 
     internal static string? Error(JsonElement respuesta) => respuesta.TryGetProperty("error", out var error) ? error.GetString() : null;
 
@@ -63,7 +96,8 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var admin = sso.Navegador();
         await admin.LoginAsync("admin", SsoFactory.AdminPassword);
-        if ((await sso.LeerAsync("admin")) is { MfaActivo: false }) _secretoAdmin = (await SsoFactory.ActivarMfaAsync(admin)).Secreto;
+        if ((await sso.LeerAsync("admin")) is { MfaActivo: false })
+            _secretoAdmin = (await SsoFactory.ActivarMfaAsync(admin)).Secreto;
         else
         {
             await sso.OlvidarPasoTotpAsync("admin");
@@ -71,10 +105,15 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         }
         return admin;
     }
+
     private static byte[] _secretoAdmin = [];
 
-    internal static async Task<HttpResponseMessage> EnviarAsync(HttpClient web, string pagina, string accion, Dictionary<string, string> campos) =>
-        await web.PostAsync(QueryHelpers.AddQueryString(pagina, "handler", accion), await web.FormularioAsync(pagina, campos));
+    internal static async Task<HttpResponseMessage> EnviarAsync(
+        HttpClient web,
+        string pagina,
+        string accion,
+        Dictionary<string, string> campos
+    ) => await web.PostAsync(QueryHelpers.AddQueryString(pagina, "handler", accion), await web.FormularioAsync(pagina, campos));
 
     [Fact]
     public async Task El_descubrimiento_anuncia_jwks_json_PKCE_y_solo_firma_asimetrica()
@@ -92,10 +131,15 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
         var (_, usuario) = await UsuarioAsync();
         var tokens = await EntrarEnAsync(usuario, "web");
-        var valido = await new JsonWebTokenHandler().ValidateTokenAsync(tokens.GetProperty("access_token").GetString(), new()
-        {
-            IssuerSigningKey = JsonWebKey.Create(clave.GetRawText()), ValidIssuer = doc.GetProperty("issuer").GetString(), ValidateAudience = false
-        });
+        var valido = await new JsonWebTokenHandler().ValidateTokenAsync(
+            tokens.GetProperty("access_token").GetString(),
+            new()
+            {
+                IssuerSigningKey = JsonWebKey.Create(clave.GetRawText()),
+                ValidIssuer = doc.GetProperty("issuer").GetString(),
+                ValidateAudience = false,
+            }
+        );
         Assert.True(valido.IsValid);
         Assert.InRange(tokens.GetProperty("expires_in").GetInt32(), 5 * 60, 15 * 60);
     }
@@ -139,7 +183,8 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var nombre = await sso.RegistrarAsync();
         var antiguo = new PasswordHasher<Usuario>().HashPassword(null!, SsoFactory.Password);
         await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.PasswordHash, antiguo));
-        for (var i = 0; i < 2; i++) Assert.Equal("/", (await sso.Navegador().LoginAsync(nombre, SsoFactory.Password)).Headers.Location!.ToString());
+        for (var i = 0; i < 2; i++)
+            Assert.Equal("/", (await sso.Navegador().LoginAsync(nombre, SsoFactory.Password)).Headers.Location!.ToString());
         Assert.StartsWith("$argon2id$", (await sso.LeerAsync(nombre)).PasswordHash);
     }
 
@@ -162,7 +207,10 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Null(Error(tokens));
 
         // No vuelve a preguntar por lo mismo ni por menos, salvo que la aplicación lo pida.
-        Assert.StartsWith(SsoFactory.RedirectUri, (await web.GetAsync(Autorizar("externa", "openid profile"))).Headers.Location!.ToString());
+        Assert.StartsWith(
+            SsoFactory.RedirectUri,
+            (await web.GetAsync(Autorizar("externa", "openid profile"))).Headers.Location!.ToString()
+        );
         var otraVez = (await web.GetAsync(peticion + "&prompt=consent")).Headers.Location!.ToString();
         Assert.StartsWith("/Cuenta/Consentimiento", otraVez);
         si = await web.EnviarAsync(otraVez, new() { ["Aceptar"] = "true" });
@@ -183,7 +231,10 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task El_consentimiento_solo_vuelve_a_una_peticion_valida(string returnUrl)
     {
         var (_, web) = await UsuarioAsync();
-        Assert.Equal(HttpStatusCode.BadRequest, (await web.GetAsync(QueryHelpers.AddQueryString("/Cuenta/Consentimiento", "returnUrl", returnUrl))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await web.GetAsync(QueryHelpers.AddQueryString("/Cuenta/Consentimiento", "returnUrl", returnUrl))).StatusCode
+        );
     }
 
     [Fact]
@@ -199,26 +250,43 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var admin = await AdminAsync();
         var id = "crm-" + Guid.NewGuid().ToString("N")[..8];
-        Dictionary<string, string> Campos(string uri) => new()
-        {
-            ["ClientId"] = id, ["Nombre"] = "CRM", ["Confidencial"] = "true", ["RedirectUris"] = uri, ["Scopes"] = "roles"
-        };
-        Assert.Contains("comodines", await (await EnviarAsync(admin, "/Admin/Aplicacion", "Guardar", Campos("https://*.example.com/callback"))).TextoAsync());
+        Dictionary<string, string> Campos(string uri) =>
+            new()
+            {
+                ["ClientId"] = id,
+                ["Nombre"] = "CRM",
+                ["Confidencial"] = "true",
+                ["RedirectUris"] = uri,
+                ["Scopes"] = "roles",
+            };
+        Assert.Contains(
+            "comodines",
+            await (await EnviarAsync(admin, "/Admin/Aplicacion", "Guardar", Campos("https://*.example.com/callback"))).TextoAsync()
+        );
         var html = await (await EnviarAsync(admin, "/Admin/Aplicacion", "Guardar", Campos(SsoFactory.RedirectUri))).TextoAsync();
         var secreto = Regex.Match(html, "id=\"secreto\">([^<]+)").Groups[1].Value;
         Assert.Equal(43, secreto.Length);
         Assert.DoesNotContain(secreto, await admin.GetStringAsync("/Admin/Aplicacion/" + id)); // Solo se muestra una vez.
         await using (var db = sso.CrearContexto())
-            Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM OpenIddictApplications WHERE ClientSecret = {secreto}").SingleAsync());
+            Assert.Equal(
+                0,
+                await db
+                    .Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM OpenIddictApplications WHERE ClientSecret = {secreto}")
+                    .SingleAsync()
+            );
 
-        foreach (var rol in new[] { "editor", "lector" }) await EnviarAsync(admin, "/Admin/Aplicacion/" + id, "CrearRol", new() { ["NombreRol"] = rol });
+        foreach (var rol in new[] { "editor", "lector" })
+            await EnviarAsync(admin, "/Admin/Aplicacion/" + id, "CrearRol", new() { ["NombreRol"] = rol });
         var (nombre, web) = await UsuarioAsync();
         var ficha = "/Admin/Usuario/" + (await sso.LeerAsync(nombre)).Guid;
         var editor = Regex.Match(await admin.GetStringAsync(ficha), "value=\"([0-9a-f-]{36})\"[^>]*/> editor").Groups[1].Value;
         await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario", ["RolesAplicacion"] = editor });
 
         var tokens = await EntrarEnAsync(web, id, "openid roles", secreto);
-        Assert.Equal(("editor", "Usuario"), (Claims(tokens).GetProperty("roles_aplicacion").GetString(), Claims(tokens, "id_token").GetProperty("role").GetString()));
+        Assert.Equal(
+            ("editor", "Usuario"),
+            (Claims(tokens).GetProperty("roles_aplicacion").GetString(), Claims(tokens, "id_token").GetProperty("role").GetString())
+        );
         Assert.False(Claims(await EntrarEnAsync(web, "web", "openid roles")).TryGetProperty("roles_aplicacion", out _)); // Otra aplicación no los ve.
 
         // El secreto nuevo sustituye al anterior; guardar otros cambios no lo toca.
@@ -232,7 +300,11 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Equal(HttpStatusCode.BadRequest, (await web.GetAsync(Autorizar(id))).StatusCode);
         Assert.Contains("intacto", await (await admin.EnviarAsync("/Admin/Auditoria", [])).TextoAsync());
         await using var final = sso.CrearContexto();
-        Assert.True(await final.Auditoria.CountAsync(e => e.Tipo == TipoEvento.AdministracionAplicacion && e.ActorGuid != null && e.Detalle!.Contains(id)) >= 6);
+        Assert.True(
+            await final.Auditoria.CountAsync(e =>
+                e.Tipo == TipoEvento.AdministracionAplicacion && e.ActorGuid != null && e.Detalle!.Contains(id)
+            ) >= 6
+        );
     }
 
     [Theory]
@@ -258,27 +330,42 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         {
             b.UseSetting("Sso:Issuer", "https://localhost/");
             b.UseSetting("Sso:Clientes:0:LogoutUri", "https://app.example.com/logout");
-            b.ConfigureTestServices(s => s.AddHostedService<AvisosCierre>().AddHttpClient(AvisosCierre.Cliente).ConfigurePrimaryHttpMessageHandler(() => receptor));
+            b.ConfigureTestServices(s =>
+                s.AddHostedService<AvisosCierre>()
+                    .AddHttpClient(NotificadorCierre.Cliente)
+                    .ConfigurePrimaryHttpMessageHandler(() => receptor)
+            );
         });
         var (nombre, web) = (await sso.RegistrarAsync(), SsoFactory.Navegador(app));
         await web.LoginAsync(nombre, SsoFactory.Password);
         var tokens = await EntrarEnAsync(web, "web");
         await web.PostAsync("/Cuenta/Logout", await web.FormularioAsync("/", []));
-        for (var i = 0; i < 100 && recibidos.Count == 0; i++) await Task.Delay(100);
+        for (var i = 0; i < 100 && recibidos.Count == 0; i++)
+            await Task.Delay(100);
 
         var clave = (await web.GetFromJsonAsync<JsonElement>("/.well-known/jwks.json")).GetProperty("keys")[0].GetRawText();
-        var valido = await new JsonWebTokenHandler().ValidateTokenAsync(Assert.Single(recibidos), new()
-        {
-            IssuerSigningKey = JsonWebKey.Create(clave), ValidIssuer = "https://localhost/", ValidAudience = "web", ValidTypes = ["logout+jwt"]
-        });
+        var valido = await new JsonWebTokenHandler().ValidateTokenAsync(
+            Assert.Single(recibidos),
+            new()
+            {
+                IssuerSigningKey = JsonWebKey.Create(clave),
+                ValidIssuer = "https://localhost/",
+                ValidAudience = "web",
+                ValidTypes = ["logout+jwt"],
+            }
+        );
         Assert.True(valido.IsValid, valido.Exception?.Message);
         var id = Claims(tokens, "id_token");
-        Assert.Equal((id.GetProperty("sub").GetString(), id.GetProperty("sid").GetString()), ((string)valido.Claims["sub"], (string)valido.Claims["sid"]));
+        Assert.Equal(
+            (id.GetProperty("sub").GetString(), id.GetProperty("sid").GetString()),
+            ((string)valido.Claims["sub"], (string)valido.Claims["sid"])
+        );
         Assert.Contains("backchannel-logout", valido.Claims["events"].ToString());
         Assert.False(valido.Claims.ContainsKey("nonce"));
         Assert.Equal("invalid_grant", Error(await TokenAsync(web, "web", Refresco(tokens))));
         await using var db = sso.CrearContexto();
-        for (var i = 0; i < 50 && !await db.ParticipantesSesion.AnyAsync(p => p.AvisadoEn != null); i++) await Task.Delay(100);
+        for (var i = 0; i < 50 && !await db.ParticipantesSesion.AnyAsync(p => p.AvisadoEn != null); i++)
+            await Task.Delay(100);
         Assert.Equal(1, (await db.ParticipantesSesion.SingleAsync()).Intentos);
     }
 
@@ -301,7 +388,9 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
             await (await EnviarAsync(http, pagina, accion, campos)).Content.ReadFromJsonAsync<JsonElement>();
 
         Assert.NotNull(Error(await PasskeyAsync(web, "/Cuenta/Passkeys", "Preparar", new() { ["Password"] = "incorrecta" })));
-        var opciones = (await PasskeyAsync(web, "/Cuenta/Passkeys", "Preparar", new() { ["Password"] = SsoFactory.Password })).GetProperty("opciones").GetString()!;
+        var opciones = (await PasskeyAsync(web, "/Cuenta/Passkeys", "Preparar", new() { ["Password"] = SsoFactory.Password }))
+            .GetProperty("opciones")
+            .GetString()!;
         var alta = new Dictionary<string, string> { ["Nombre"] = "móvil", ["Respuesta"] = movil.Crear(opciones) };
         Assert.Null(Error(await PasskeyAsync(web, "/Cuenta/Passkeys", "Registrar", new(alta))));
         Assert.NotNull(Error(await PasskeyAsync(web, "/Cuenta/Passkeys", "Registrar", new(alta)))); // El reto ya se usó.

@@ -20,9 +20,10 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
                 {
                     await using var ambito = ambitos.CreateAsyncScope();
                     var borrados = await LimpiarAsync(ambito.ServiceProvider, ct);
-                    if (borrados > 0) log.LogInformation("Limpieza: {Borrados} registros borrados.", borrados);
+                    if (borrados > 0)
+                        log.LogInformation("Limpieza: {Borrados} registros borrados.", borrados);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     log.LogError(ex, "Falló la limpieza de tokens; se reintentará en una hora.");
                 }
@@ -33,7 +34,7 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
 
     public static async Task<long> LimpiarAsync(IServiceProvider servicios, CancellationToken ct = default)
     {
-        var limite = DateTimeOffset.UtcNow - Retencion;
+        var limite = servicios.GetRequiredService<TimeProvider>().GetUtcNow() - Retencion;
         return await servicios.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(limite, ct)
             + await servicios.GetRequiredService<IOpenIddictAuthorizationManager>().PruneAsync(limite, ct)
             + await servicios.GetRequiredService<Sesiones>().BorrarAntiguasAsync(ct)

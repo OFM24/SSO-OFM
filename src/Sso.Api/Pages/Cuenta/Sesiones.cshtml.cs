@@ -12,7 +12,7 @@ public class SesionesModel(Sso.Application.Sesiones sesiones) : PageModel
 {
     public IReadOnlyList<SesionUsuario> Sesiones { get; private set; } = [];
     public Guid Actual => Guid.Parse(User.FindFirstValue(Sesion.ClaimSesion)!);
-    private Guid Usuario => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Guid Usuario => User.UsuarioGuid();
 
     public async Task OnGetAsync(CancellationToken ct) => Sesiones = await sesiones.ActivasAsync(Usuario, ct);
 

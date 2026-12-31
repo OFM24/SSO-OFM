@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Sso.Domain;
 using Microsoft.EntityFrameworkCore;
+using Sso.Domain;
 
 namespace Sso.Api.Tests;
 
@@ -27,8 +27,10 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task Login_rechaza_cuentas_no_validas(string caso, string mensaje)
     {
         var nombre = await sso.RegistrarAsync(verificado: caso != "sin verificar");
-        if (caso == "bloqueado") await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
-        if (caso == "caducada") await CaducarAsync(nombre);
+        if (caso == "bloqueado")
+            await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
+        if (caso == "caducada")
+            await CaducarAsync(nombre);
 
         Assert.Contains(mensaje, await (await sso.Navegador().LoginAsync(nombre, SsoFactory.Password)).TextoAsync());
         // Sin la contraseña correcta no se revela el estado.
@@ -39,7 +41,8 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task Cinco_fallos_bloquean_temporalmente_y_quedan_auditados()
     {
         var nombre = await sso.RegistrarAsync();
-        for (var i = 0; i < 5; i++) await sso.Navegador().LoginAsync(nombre, "incorrecta");
+        for (var i = 0; i < 5; i++)
+            await sso.Navegador().LoginAsync(nombre, "incorrecta");
         Assert.Equal(HttpStatusCode.OK, (await sso.Navegador().LoginAsync(nombre, SsoFactory.Password)).StatusCode);
 
         var usuario = await sso.LeerAsync(nombre);
@@ -58,8 +61,17 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
         await web.LoginAsync(nombre, SsoFactory.Password);
         await CaducarAsync(nombre);
 
-        Task<HttpResponseMessage> Cambiar(string actual, string siguiente) => sso.Navegador().EnviarAsync("/Cuenta/CambiarPassword",
-            new() { ["Identificador"] = nombre, ["Actual"] = actual, ["Nueva"] = siguiente });
+        Task<HttpResponseMessage> Cambiar(string actual, string siguiente) =>
+            sso.Navegador()
+                .EnviarAsync(
+                    "/Cuenta/CambiarPassword",
+                    new()
+                    {
+                        ["Identificador"] = nombre,
+                        ["Actual"] = actual,
+                        ["Nueva"] = siguiente,
+                    }
+                );
 
         Assert.Contains("reciente", await (await Cambiar(SsoFactory.Password, SsoFactory.Password)).TextoAsync());
         Assert.Contains("Contraseña cambiada", await (await Cambiar(SsoFactory.Password, nueva)).TextoAsync());
@@ -70,12 +82,14 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     [Fact]
-    public async Task ApiSecret_se_muestra_una_vez_y_se_guarda_como_hash()
+    public async Task ApiSecret_se_muestra_una_vez_se_guarda_como_hash_y_no_se_ofrece_en_el_menu()
     {
         var nombre = await sso.RegistrarAsync();
         var web = sso.Navegador();
         Assert.Equal(HttpStatusCode.Redirect, (await web.GetAsync("/Cuenta/ApiSecret")).StatusCode);
         await web.LoginAsync(nombre, SsoFactory.Password);
+        foreach (var pagina in new[] { "/", "/Cuenta/Seguridad" })
+            Assert.DoesNotContain("ApiSecret", await web.GetStringAsync(pagina)); // Ningún endpoint lo acepta aún.
         var html = await (await web.EnviarAsync("/Cuenta/ApiSecret", new())).TextoAsync();
         var secreto = Regex.Match(html, "id=\"secreto\">([^<]+)").Groups[1].Value;
         Assert.StartsWith("sso_", secreto);
@@ -116,22 +130,49 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     [InlineData("valido1", "x@example.com", "clave-valido1-larga", "no puede contener")]
     public async Task Registro_valida_los_datos(string nombre, string email, string password, string mensaje)
     {
-        var respuesta = await sso.Navegador().EnviarAsync("/Cuenta/Registro",
-            new() { ["NombreUsuario"] = nombre, ["Email"] = email, ["Empresa"] = "Acme", ["Password"] = password });
+        var respuesta = await sso.Navegador()
+            .EnviarAsync(
+                "/Cuenta/Registro",
+                new()
+                {
+                    ["NombreUsuario"] = nombre,
+                    ["Email"] = email,
+                    ["Empresa"] = "Acme",
+                    ["Password"] = password,
+                }
+            );
         Assert.Contains(mensaje, await respuesta.TextoAsync());
     }
 
     [Fact]
     public async Task Passwords_filtradas_se_rechazan_sin_enviar_el_hash_completo()
     {
-        async Task<string> RegistrarAsync(string nombre) => await (await sso.Navegador().EnviarAsync("/Cuenta/Registro",
-            new() { ["NombreUsuario"] = nombre, ["Email"] = nombre + "@example.com", ["Empresa"] = "Acme", ["Password"] = FiltracionesFalsas.Filtrada })).TextoAsync();
+        async Task<string> RegistrarAsync(string nombre) =>
+            await (
+                await sso.Navegador()
+                    .EnviarAsync(
+                        "/Cuenta/Registro",
+                        new()
+                        {
+                            ["NombreUsuario"] = nombre,
+                            ["Email"] = nombre + "@example.com",
+                            ["Empresa"] = "Acme",
+                            ["Password"] = FiltracionesFalsas.Filtrada,
+                        }
+                    )
+            ).TextoAsync();
         Assert.Contains("filtraciones conocidas", await RegistrarAsync("filtrada1"));
         Assert.All(sso.Filtraciones.Rutas, r => Assert.Matches("^/range/[0-9A-F]{5}$", r));
 
         sso.Filtraciones.Caido = true; // Si el servicio no responde, no se bloquea el registro.
-        try { Assert.Contains("Solicitud recibida", await RegistrarAsync("filtrada2")); }
-        finally { sso.Filtraciones.Caido = false; }
+        try
+        {
+            Assert.Contains("Solicitud recibida", await RegistrarAsync("filtrada2"));
+        }
+        finally
+        {
+            sso.Filtraciones.Caido = false;
+        }
     }
 
     [Fact]
@@ -143,9 +184,10 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     [Fact]
-    public async Task Health_responde_con_la_base_de_datos() =>
-        Assert.Equal("Healthy", await sso.Navegador().GetStringAsync("/health"));
+    public async Task Health_responde_con_la_base_de_datos() => Assert.Equal("Healthy", await sso.Navegador().GetStringAsync("/health"));
 
-    private Task CaducarAsync(string nombre) => sso.ModificarAsync(nombre, s => s
-        .SetProperty(u => u.PasswordInicio, DateTime.UtcNow.AddDays(-2)).SetProperty(u => u.PasswordFin, DateTime.UtcNow.AddDays(-1)));
+    private Task CaducarAsync(string nombre) =>
+        sso.ModificarAsync(nombre, s =>
+            s.SetProperty(u => u.PasswordInicio, DateTime.UtcNow.AddDays(-2)).SetProperty(u => u.PasswordFin, DateTime.UtcNow.AddDays(-1))
+        );
 }

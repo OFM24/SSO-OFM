@@ -3,6 +3,7 @@
 @using Sso.Domain
 @model UsuarioModel
 @inject IAuthorizationService Autorizacion
+@inject TimeProvider Reloj
 @{
     var (ficha, u) = (Model.Ficha, Model.Ficha.Usuario);
     ViewData["Title"] = $"Usuario {u.NombreUsuario.Valor}";
@@ -59,13 +60,13 @@
                 <label>Rol @(u.Rol.EsGlobal ? "(vale para todo)" : "(vale en su empresa y sus filiales)")
                     <select name="Rol">@foreach (var r in ficha.RolesAsignables) { <option value="@r.Codigo" selected="@(r.Guid == u.RolGuid)">@r.Nombre</option> }</select>
                 </label>
-                @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
+                @foreach (var grupo in (ficha.RolesDeAplicacionAsignables ?? ficha.RolesDeAplicacion).GroupBy(r => r.ClienteId))
                 {
                     <div>
                         <p>En <code>@grupo.Key</code></p>
                         @foreach (var r in grupo)
                         {
-                            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(!ficha.AsignaRolesDeAplicacion)" /> @r.Nombre</label>
+                            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(ficha.RolesDeAplicacionAsignables is null)" /> @r.Nombre</label>
                         }
                     </div>
                 }
@@ -81,7 +82,7 @@
         <ul class="lista">
             @foreach (var a in ficha.Accesos)
             {
-                <li><span>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(DateTime.UtcNow) ? "" : " (caducado)").</span>
+                <li><span>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(Reloj.GetUtcNow().UtcDateTime) ? "" : " (caducado)").</span>
                     @if (ficha.PuedeGestionar) { <form method="post" asp-page-handler="Retirar"><input type="hidden" name="acceso" value="@a.Guid" /><button class="peligro" data-confirmar="¿Retirar el acceso a @a.Objeto.Nombre?">Retirar</button></form> }
                 </li>
             }

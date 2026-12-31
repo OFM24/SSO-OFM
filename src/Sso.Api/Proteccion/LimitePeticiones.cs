@@ -23,7 +23,8 @@ public sealed class LimitePeticiones : IMiddleware, IDisposable
     {
         (_contadores, _ataques, _opciones) = (contadores, ataques, opciones.Value);
         _confianza = [.. _opciones.IpsConfianza.Select(Redes.Leer)];
-        var permitidas = _opciones.CredencialesSimultaneas > 0 ? _opciones.CredencialesSimultaneas : Math.Max(4, Environment.ProcessorCount * 2);
+        var permitidas =
+            _opciones.CredencialesSimultaneas > 0 ? _opciones.CredencialesSimultaneas : Math.Max(4, Environment.ProcessorCount * 2);
         _simultaneas = new ConcurrencyLimiter(new() { PermitLimit = permitidas, QueueLimit = permitidas * 10 });
     }
 
@@ -57,19 +58,23 @@ public sealed class LimitePeticiones : IMiddleware, IDisposable
             return;
         }
         using var turno = await _simultaneas.AcquireAsync(1, http.RequestAborted);
-        if (turno.IsAcquired) await siguiente(http);
-        else await RechazarAsync(http, StatusCodes.Status503ServiceUnavailable, "simultaneas");
+        if (turno.IsAcquired)
+            await siguiente(http);
+        else
+            await RechazarAsync(http, StatusCodes.Status503ServiceUnavailable, "simultaneas");
     }
 
     private static Task RechazarAsync(HttpContext http, int estado, string limite)
     {
         Telemetria.Limitadas.Add(1, new KeyValuePair<string, object?>("limite", limite));
         http.Response.StatusCode = estado;
-        http.Response.Headers.RetryAfter = estado == StatusCodes.Status429TooManyRequests
-            ? (60 - DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 60).ToString() : "5";
+        http.Response.Headers.RetryAfter =
+            estado == StatusCodes.Status429TooManyRequests ? (60 - DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 60).ToString() : "5";
         http.Response.Headers.CacheControl = "no-store";
         return http.Request.Path.StartsWithSegments("/connect")
-            ? http.Response.WriteAsJsonAsync(new { error = "temporarily_unavailable", error_description = "Too many requests. Try again later." })
+            ? http.Response.WriteAsJsonAsync(
+                new { error = "temporarily_unavailable", error_description = "Too many requests. Try again later." }
+            )
             : http.Response.WriteAsync("Demasiadas peticiones. Inténtalo de nuevo más tarde.");
     }
 

@@ -17,9 +17,13 @@ public class PoliticaPassword(IPasswordsFiltradas filtradas, IOptions<OpcionesCu
         var minima = opciones.Value.PasswordLongitudMinima;
         if (password.Length < minima || password.Length > LongitudMaxima)
             return $"La contraseña debe tener entre {minima} y {LongitudMaxima} caracteres.";
-        if (password.Contains(usuario.NombreUsuario.Valor, StringComparison.OrdinalIgnoreCase) || password.Contains(usuario.Email.Valor, StringComparison.OrdinalIgnoreCase))
+        if (
+            password.Contains(usuario.NombreUsuario.Valor, StringComparison.OrdinalIgnoreCase)
+            || password.Contains(usuario.Email.Valor, StringComparison.OrdinalIgnoreCase)
+        )
             return "La contraseña no puede contener el nombre de usuario ni el email.";
         return opciones.Value.ComprobarPasswordsFiltradas && await filtradas.EstaFiltradaAsync(password, ct)
-            ? "Esta contraseña aparece en filtraciones conocidas. Elige otra." : null;
+            ? "Esta contraseña aparece en filtraciones conocidas. Elige otra."
+            : null;
     }
 }

@@ -20,8 +20,26 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
     private static async Task<string> EnviarAsync(HttpClient web, string accion, Dictionary<string, string> campos) =>
         await (await web.PostAsync("/Cuenta/Tokens?handler=" + accion, await web.FormularioAsync("/Cuenta/Tokens", campos))).TextoAsync();
 
-    private static Task<string> PedirAsync(HttpClient web, string codigo, string api = "api", string meses = "24", string password = SsoFactory.Password, string nombre = "copias") =>
-        EnviarAsync(web, "Crear", new() { ["Nombre"] = nombre, ["Api"] = api, ["Meses"] = meses, ["Password"] = password, ["Codigo"] = codigo });
+    private static Task<string> PedirAsync(
+        HttpClient web,
+        string codigo,
+        string api = "api",
+        string meses = "24",
+        string password = SsoFactory.Password,
+        string nombre = "copias"
+    ) =>
+        EnviarAsync(
+            web,
+            "Crear",
+            new()
+            {
+                ["Nombre"] = nombre,
+                ["Api"] = api,
+                ["Meses"] = meses,
+                ["Password"] = password,
+                ["Codigo"] = codigo,
+            }
+        );
 
     private static string Valor(string html) => Regex.Match(html, "id=\"token\">([^<]+)").Groups[1].Value;
 
@@ -29,7 +47,15 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         await (await sso.Navegador().PostAsync(ruta, new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
 
     private Task<JsonElement> IntrospeccionAsync(string token, string api = "api", string secreto = "secreto-api") =>
-        PostAsync("/connect/introspect", new() { ["client_id"] = api, ["client_secret"] = secreto, ["token"] = token });
+        PostAsync(
+            "/connect/introspect",
+            new()
+            {
+                ["client_id"] = api,
+                ["client_secret"] = secreto,
+                ["token"] = token,
+            }
+        );
 
     private async Task<bool> ActivoAsync(string token) => (await IntrospeccionAsync(token)).GetProperty("active").GetBoolean();
 
@@ -46,7 +72,11 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         Assert.Equal(nombre, datos.GetProperty("name").GetString());
         Assert.Equal("Usuario", datos.GetProperty("role").GetString());
         Assert.True(datos.GetProperty("token_larga_duracion").GetBoolean());
-        Assert.Equal(DateTime.UtcNow.AddYears(2), DateTimeOffset.FromUnixTimeSeconds(datos.GetProperty("exp").GetInt64()).UtcDateTime, TimeSpan.FromMinutes(1));
+        Assert.Equal(
+            DateTime.UtcNow.AddYears(2),
+            DateTimeOffset.FromUnixTimeSeconds(datos.GetProperty("exp").GetInt64()).UtcDateTime,
+            TimeSpan.FromMinutes(1)
+        );
 
         Assert.False((await IntrospeccionAsync(token, "otra-api", "secreto-otra")).GetProperty("active").GetBoolean());
         Assert.Equal("invalid_client", (await IntrospeccionAsync(token, secreto: "malo")).GetProperty("error").GetString());
@@ -67,7 +97,16 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         await sinMfa.LoginAsync(await sso.RegistrarAsync(), SsoFactory.Password);
         Assert.DoesNotContain("name=\"Meses\"", await sinMfa.GetStringAsync("/Cuenta/Tokens"));
         // Aunque se envíe el formulario a mano.
-        var forzado = await sinMfa.FormularioAsync("/", new() { ["Nombre"] = "x", ["Api"] = "api", ["Meses"] = "24", ["Password"] = SsoFactory.Password });
+        var forzado = await sinMfa.FormularioAsync(
+            "/",
+            new()
+            {
+                ["Nombre"] = "x",
+                ["Api"] = "api",
+                ["Meses"] = "24",
+                ["Password"] = SsoFactory.Password,
+            }
+        );
         Assert.Contains("Activa la verificación", await (await sinMfa.PostAsync("/Cuenta/Tokens?handler=Crear", forzado)).TextoAsync());
 
         var (_, web, codigos) = await UsuarioAsync();
@@ -89,21 +128,40 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         // Otro usuario no puede revocarlo.
         var (_, ajena, _) = await UsuarioAsync();
         await using (var db = sso.CrearContexto())
-            await EnviarAsync(ajena, "Revocar", new() { ["id"] = (await db.TokensLargaDuracion.SingleAsync(t => t.Hash == Secretos.Hash(uno))).Guid.ToString() });
+            await EnviarAsync(
+                ajena,
+                "Revocar",
+                new() { ["id"] = (await db.TokensLargaDuracion.SingleAsync(t => t.Hash == Secretos.Hash(uno))).Guid.ToString() }
+            );
         Assert.True(await ActivoAsync(uno));
         await using (var db = sso.CrearContexto())
-            await EnviarAsync(web, "Revocar", new() { ["id"] = (await db.TokensLargaDuracion.SingleAsync(t => t.Hash == Secretos.Hash(uno))).Guid.ToString() });
+            await EnviarAsync(
+                web,
+                "Revocar",
+                new() { ["id"] = (await db.TokensLargaDuracion.SingleAsync(t => t.Hash == Secretos.Hash(uno))).Guid.ToString() }
+            );
         Assert.False(await ActivoAsync(uno));
 
-        await sso.Navegador().EnviarAsync("/Cuenta/CambiarPassword", new()
-        {
-            ["Identificador"] = nombre, ["Actual"] = SsoFactory.Password, ["Nueva"] = "otra-clave-bien-larga", ["Codigo"] = codigos.Dequeue()
-        });
+        await sso.Navegador()
+            .EnviarAsync(
+                "/Cuenta/CambiarPassword",
+                new()
+                {
+                    ["Identificador"] = nombre,
+                    ["Actual"] = SsoFactory.Password,
+                    ["Nueva"] = "otra-clave-bien-larga",
+                    ["Codigo"] = codigos.Dequeue(),
+                }
+            );
         var guid = (await sso.LeerAsync(nombre)).Guid;
         await using (var db = sso.CrearContexto())
-            Assert.Contains("siguen activos: 1", (await db.Alertas.SingleAsync(a => a.UsuarioGuid == guid && a.Tipo == TipoAlerta.PasswordCambiada)).Detalle);
-        await sso.ModificarAsync(nombre, s => s
-            .SetProperty(u => u.PasswordInicio, DateTime.UtcNow.AddDays(-2)).SetProperty(u => u.PasswordFin, DateTime.UtcNow.AddDays(-1)));
+            Assert.Contains(
+                "siguen activos: 1",
+                (await db.Alertas.SingleAsync(a => a.UsuarioGuid == guid && a.Tipo == TipoAlerta.PasswordCambiada)).Detalle
+            );
+        await sso.ModificarAsync(nombre, s =>
+            s.SetProperty(u => u.PasswordInicio, DateTime.UtcNow.AddDays(-2)).SetProperty(u => u.PasswordFin, DateTime.UtcNow.AddDays(-1))
+        );
         Assert.True(await ActivoAsync(dos));
 
         await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
@@ -121,11 +179,14 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         var (uno, dos) = (Valor(await PedirAsync(web, codigos.Dequeue())), Valor(await PedirAsync(web, codigos.Dequeue())));
 
         await using (var db = sso.CrearContexto())
-            await db.TokensLargaDuracion.Where(t => t.Hash == Secretos.Hash(uno)).ExecuteUpdateAsync(s => s.SetProperty(t => t.Expira, DateTime.UtcNow.AddSeconds(-1)));
+            await db
+                .TokensLargaDuracion.Where(t => t.Hash == Secretos.Hash(uno))
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Expira, DateTime.UtcNow.AddSeconds(-1)));
         Assert.False(await ActivoAsync(uno));
 
         var ruta = $"/admin/usuarios/{(await sso.LeerAsync(nombre)).Guid}/";
-        foreach (var accion in new[] { "bloquear", "desbloquear" }) Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync(ruta + accion, null)).StatusCode);
+        foreach (var accion in new[] { "bloquear", "desbloquear" })
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync(ruta + accion, null)).StatusCode);
         Assert.False(await ActivoAsync(dos));
 
         await web.LoginAsync(nombre, SsoFactory.Password);
@@ -144,6 +205,21 @@ public class TokensLargaDuracionTests(SsoFactory sso) : IClassFixture<SsoFactory
         var api = sso.Navegador();
         api.DefaultRequestHeaders.Authorization = new("Bearer", token);
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetAsync("/connect/userinfo")).StatusCode);
-        Assert.Equal("invalid_grant", (await PostAsync("/connect/token", new() { ["grant_type"] = "refresh_token", ["client_id"] = "app", ["refresh_token"] = token })).GetProperty("error").GetString());
+        Assert.Equal(
+            "invalid_grant",
+            (
+                await PostAsync(
+                    "/connect/token",
+                    new()
+                    {
+                        ["grant_type"] = "refresh_token",
+                        ["client_id"] = "app",
+                        ["refresh_token"] = token,
+                    }
+                )
+            )
+                .GetProperty("error")
+                .GetString()
+        );
     }
 }

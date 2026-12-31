@@ -1,5 +1,6 @@
-using Sso.Domain;
 using Sso.Api.Proteccion;
+using Sso.Application;
+using Sso.Domain;
 
 namespace Sso.Api.Servicios;
 
@@ -13,13 +14,26 @@ public static class ContextoHttp
     /// <summary>Acceso por navegador. Le asigna un identificador aleatorio si aún no lo tiene.</summary>
     public static ContextoAcceso Web(HttpContext http)
     {
-        if (!Guid.TryParse(http.Request.Cookies[Cookie], out var dispositivo)) dispositivo = Guid.NewGuid();
-        http.Response.Cookies.Append(Cookie, dispositivo.ToString(), new CookieOptions
-        {
-            HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, Path = "/", MaxAge = TimeSpan.FromDays(365), IsEssential = true
-        });
+        if (!Guid.TryParse(http.Request.Cookies[Cookie], out var dispositivo))
+            dispositivo = Guid.NewGuid();
+        http.Response.Cookies.Append(
+            Cookie,
+            dispositivo.ToString(),
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                MaxAge = TimeSpan.FromDays(365),
+                IsEssential = true,
+            }
+        );
         return Crear(http, TipoSesion.Web, null, dispositivo);
     }
+
+    /// <summary>El administrador que hace la petición, con su sesión abierta.</summary>
+    public static Actor Actor(HttpContext http) => new(http.User.UsuarioGuid(), Web(http));
 
     private static ContextoAcceso Crear(HttpContext http, TipoSesion tipo, string? cliente, Guid? dispositivo)
     {

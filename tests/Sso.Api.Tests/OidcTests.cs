@@ -18,7 +18,8 @@ public class OidcTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var reto = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador)));
         return "/connect/authorize?client_id=web&response_type=code&state=abc&scope=openid%20profile%20email%20roles%20offline_access"
             + $"&redirect_uri={Uri.EscapeDataString(SsoFactory.RedirectUri)}"
-            + (pkce ? $"&code_challenge={reto}&code_challenge_method=S256" : "") + extra;
+            + (pkce ? $"&code_challenge={reto}&code_challenge_method=S256" : "")
+            + extra;
     }
 
     private static async Task<(HttpStatusCode, JsonElement)> TokenAsync(HttpClient http, Dictionary<string, string> campos)
@@ -27,16 +28,23 @@ public class OidcTests(SsoFactory sso) : IClassFixture<SsoFactory>
         return (respuesta.StatusCode, await respuesta.Content.ReadFromJsonAsync<JsonElement>());
     }
 
-    private static Dictionary<string, string> Codigo(string codigo, string verificador = Verificador) => new()
-    {
-        ["grant_type"] = "authorization_code", ["client_id"] = "web", ["code"] = codigo,
-        ["redirect_uri"] = SsoFactory.RedirectUri, ["code_verifier"] = verificador
-    };
+    private static Dictionary<string, string> Codigo(string codigo, string verificador = Verificador) =>
+        new()
+        {
+            ["grant_type"] = "authorization_code",
+            ["client_id"] = "web",
+            ["code"] = codigo,
+            ["redirect_uri"] = SsoFactory.RedirectUri,
+            ["code_verifier"] = verificador,
+        };
 
-    private static Dictionary<string, string> Refresco(string token) => new()
-    {
-        ["grant_type"] = "refresh_token", ["client_id"] = "web", ["refresh_token"] = token
-    };
+    private static Dictionary<string, string> Refresco(string token) =>
+        new()
+        {
+            ["grant_type"] = "refresh_token",
+            ["client_id"] = "web",
+            ["refresh_token"] = token,
+        };
 
     /// <summary>Recorre authorize, login y vuelta a authorize como un navegador; devuelve el código.</summary>
     private async Task<(HttpClient Web, string Codigo)> ObtenerCodigoAsync(string nombre, string extra = "")
@@ -106,10 +114,13 @@ public class OidcTests(SsoFactory sso) : IClassFixture<SsoFactory>
     [Fact]
     public async Task Client_credentials_exige_el_secreto()
     {
-        Dictionary<string, string> Campos(string secreto) => new()
-        {
-            ["grant_type"] = "client_credentials", ["client_id"] = "servicio", ["client_secret"] = secreto
-        };
+        Dictionary<string, string> Campos(string secreto) =>
+            new()
+            {
+                ["grant_type"] = "client_credentials",
+                ["client_id"] = "servicio",
+                ["client_secret"] = secreto,
+            };
         Assert.Equal(HttpStatusCode.OK, (await TokenAsync(sso.Navegador(), Campos("secreto-de-prueba"))).Item1);
         Assert.Equal(HttpStatusCode.Unauthorized, (await TokenAsync(sso.Navegador(), Campos("otro"))).Item1);
     }

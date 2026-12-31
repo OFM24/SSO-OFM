@@ -9,9 +9,14 @@ namespace Sso.Api.Pages.Admin;
 [Authorize(nameof(Permiso.VerEmpresas))]
 public class EmpresasModel(AdministrarEmpresas casos) : PaginaAdmin
 {
-    [BindProperty] public string? RazonSocial { get; set; }
-    [BindProperty] public string? IdentificadorFiscal { get; set; }
-    [BindProperty] public Guid? Matriz { get; set; }
+    [BindProperty]
+    public string? RazonSocial { get; set; }
+
+    [BindProperty]
+    public string? IdentificadorFiscal { get; set; }
+
+    [BindProperty]
+    public Guid? Matriz { get; set; }
     public string? Error { get; private set; }
 
     /// <summary>Cada una detrás de su matriz, con su nivel dentro de lo que se ve.</summary>
@@ -28,8 +33,9 @@ public class EmpresasModel(AdministrarEmpresas casos) : PaginaAdmin
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        (Error, var guid) = await casos.CrearAsync(RazonSocial ?? "", IdentificadorFiscal, Matriz, Admin, Contexto, ct);
-        if (Error is null) return RedirectToPage("Empresa", new { guid });
+        (Error, var guid) = await casos.CrearAsync(RazonSocial ?? "", IdentificadorFiscal, Matriz, Actor, ct);
+        if (Error is null)
+            return RedirectToPage("Empresa", new { guid });
         await OnGetAsync(ct);
         return Page();
     }
@@ -44,7 +50,8 @@ public class EmpresasModel(AdministrarEmpresas casos) : PaginaAdmin
         while (pendientes.TryPop(out var actual))
         {
             orden.Add(actual);
-            foreach (var hija in hijas[actual.Empresa.ObjetoGuid].Reverse()) pendientes.Push((hija, actual.Nivel + 1));
+            foreach (var hija in hijas[actual.Empresa.ObjetoGuid].Reverse())
+                pendientes.Push((hija, actual.Nivel + 1));
         }
         return orden;
     }

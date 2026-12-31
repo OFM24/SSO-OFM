@@ -29,15 +29,16 @@ Hexagonal: las dependencias van siempre hacia el dominio.
 | `Sso.Domain` (otro repositorio) | Entidades, reglas y puertos de persistencia | Nada |
 | `Sso.Application` | Casos de uso (`IniciarSesion`, `CambiarPassword`, `GestionMfa`...) y demás puertos | `Sso.Domain` |
 | `Artifact.Sso.MySql` (otro repositorio) | Adaptador de persistencia | `Sso.Domain` |
-| `Sso.Api` | Entrada web (endpoints, páginas, OpenIddict) y `Adaptadores` (Redis, SMTP, Have I Been Pwned, cifrado) | Todos |
+| `Sso.Cliente` | Lo que usan las aplicaciones para entrar con el SSO. Se publica como paquete | Nada de lo anterior |
+| `Sso.Api` | Entrada web (endpoints, páginas, OpenIddict) y `Adaptadores` (Redis, SMTP, Have I Been Pwned, cifrado) | Todos menos `Sso.Cliente` |
 
-Unos tests fallan si el dominio o los casos de uso pasan a depender de la base de datos o de la web.
+Unos tests fallan si el dominio o los casos de uso pasan a depender de la base de datos o de la web, o si una página, un endpoint o un servicio de la web usa un repositorio sin pasar por un caso de uso.
 
 ## Endpoints
 
 | Ruta | Uso |
 | --- | --- |
-| `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword`, `/Cuenta/ApiSecret` | Páginas de usuario |
+| `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword` | Páginas de usuario |
 | `/Cuenta/ActivarMfa`, `/Cuenta/Seguridad`, `/Cuenta/Sesiones` | Verificación en dos pasos, alertas y sesiones abiertas |
 | `/Cuenta/Tokens` | Crear y revocar tokens de larga duración |
 | `/Cuenta/Passkeys`, `/Cuenta/Aplicaciones` | Passkeys, y permisos dados a aplicaciones |
@@ -90,6 +91,24 @@ Las aplicaciones se dan de alta en `/Admin/Aplicaciones` o en `Sso:Clientes`. La
 - **Inicio:** con `InicioUri`, la aplicación aparece en «Mis aplicaciones», en el inicio del SSO, a quien puede entrar en ella. Conviene que sea la ruta que empieza el acceso (`https://app.example.com/api/sso/entrar`): así se entra con un clic.
 - **Acceso persona a persona:** con `ExigeRol` no basta con que la empresa tenga la aplicación: el usuario necesita además algún rol de ella. En `Sso:Clientes`, `Roles` crea los que falten al arrancar.
 - **Roles:** con el scope `roles`, el token lleva el rol del usuario en `role` y los de esa aplicación en `roles_aplicacion`. Se crean en la ficha de la aplicación y se asignan en la del usuario.
+
+### Entrar desde una aplicación ASP.NET Core
+
+`src/Sso.Cliente` (paquete `Ofm24.Sso.Cliente`, .NET 10) trae el acceso con OpenID Connect, la validación de los tokens y el cierre de sesión desde el SSO. La aplicación solo decide quién pasa y abre su propia sesión:
+
+```csharp
+services.AddAuthentication().AddScheme<…>("Sesion", null).AddAccesoSso(new()
+{
+    Authority = "https://sso.example.com/", ClientId = "miapp", ClientSecret = secreto,
+    Proteccion = proteccion,        // La misma en todas las instancias.
+    EsquemaSesion = "Sesion",
+    AlEntrar = AbrirSesionAsync,    // Mira el rol, abre la sesión y devuelve a dónde ir.
+});
+app.MapEntradaSso();                // GET  /api/sso/entrar
+app.MapCierreSso(CerrarAsync);      // POST /api/sso/cierre, que es su LogoutUri
+```
+
+La URL de vuelta es `/api/sso/vuelta`. FitTrack, DrinkTrack, Drop y Vault guardan el paquete en su carpeta `paquetes`. Al cambiarlo, sube `Version` en su `.csproj`, empaquétalo con `dotnet pack src/Sso.Cliente -c Release` y cópialo en cada una: las que no se actualicen siguen con el que tienen.
 
 ## Obtener un JWT con usuario y contraseña
 
@@ -151,7 +170,7 @@ Para scripts e integraciones que no pueden repetir el login. El usuario los crea
 
 ## Seguridad
 
-- **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para administradores (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
+- **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para quien administre algo, por su rol o por un acceso a otra empresa (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
 - **Passkeys:** permiten entrar sin contraseña ni código, con la huella, la cara o el PIN del dispositivo. Quedan ligadas al dominio del SSO: si cambia, hay que registrarlas de nuevo.
 - **Contraseñas:** Argon2id (32 MiB, 3 pasadas). Las guardadas con PBKDF2 se convierten cuando su dueño entra. Cada comprobación simultánea ocupa 32 MiB: tenlo en cuenta al ajustar `CredencialesSimultaneas`.
 - **Dos factores a petición:** una aplicación que envíe `acr_values=mfa` solo recibe el código si la sesión se abrió con dos factores; a quien no los tenga se le pide activarlos. El token de identidad lleva `auth_time`, `amr` (`pwd` o `mfa`) y `acr`, para que ella lo compruebe.
@@ -250,8 +269,12 @@ El `Dockerfile` descarga ArtifacrSQL-OFM y AppConfig-OFM en el commit que tiene 
 
 ## Pendiente
 
-Iniciar sesión con otro SSO (el modelo ya guarda sus identidades y tokens), emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
+Iniciar sesión con otro SSO (el modelo ya guarda sus identidades y tokens), emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera en `/Cuenta/ApiSecret`, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta: por eso el menú no enlaza esa página).
+
+## Formato
+
+CSharpier, a 140 columnas: `dotnet tool restore` y `dotnet csharpier format src tests` (`check` para comprobarlo).
 
 ## Tests
 
-`dotnet test tests/Sso.Application.Tests` no necesita nada más. El resto usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.
+`dotnet test tests/Sso.Application.Tests` y `tests/Sso.Cliente.Tests` no necesitan nada más. El resto usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.

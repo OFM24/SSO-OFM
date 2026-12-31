@@ -16,12 +16,16 @@ public class AjustesRemotosTests
         app.Urls.Add("http://127.0.0.1:0");
         app.MapGet("/api/v1/config", (HttpContext http) =>
         {
-            if (http.Request.Headers["X-Api-Key"] != Clave) return Results.Unauthorized();
+            if (http.Request.Headers["X-Api-Key"] != Clave)
+                return Results.Unauthorized();
             http.Response.Headers.ETag = "\"1\"";
-            return Results.Text("""
+            return Results.Text(
+                """
                 {"proyecto":"sso","entorno":"prod","flags":{},
                  "valores":{"ConnectionStrings:SsoConnection":"remota","Sso:PasswordVigenciaDias":30,"Sso:MaximoIntentos":3,"Sso:Clientes":[{"ClientId":"web","RedirectUris":["https://a.example.com/cb"]}]}}
-                """, "application/json");
+                """,
+                "application/json"
+            );
         });
         await app.StartAsync();
         return app;
@@ -30,7 +34,14 @@ public class AjustesRemotosTests
     private static ConfigurationManager Configurar(string url, string clave, params string[] args)
     {
         var configuracion = new ConfigurationManager();
-        configuracion.AddInMemoryCollection(new Dictionary<string, string?> { ["Sso:PasswordVigenciaDias"] = "90", ["APPCONFIG_URL"] = url, ["APPCONFIG_KEY"] = clave });
+        configuracion.AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Sso:PasswordVigenciaDias"] = "90",
+                ["APPCONFIG_URL"] = url,
+                ["APPCONFIG_KEY"] = clave,
+            }
+        );
         configuracion.AddAjustesRemotos(args);
         return configuracion;
     }
@@ -43,7 +54,10 @@ public class AjustesRemotosTests
         Assert.Equal("remota", configuracion.GetConnectionString("SsoConnection"));
         Assert.Equal("30", configuracion["Sso:PasswordVigenciaDias"]);
         Assert.Equal("7", configuracion["Sso:MaximoIntentos"]);
-        Assert.Equal("https://a.example.com/cb", Assert.Single(configuracion.GetSection("Sso").Get<SsoOptions>()!.Clientes).RedirectUris.Single());
+        Assert.Equal(
+            "https://a.example.com/cb",
+            Assert.Single(configuracion.GetSection("Sso").Get<SsoOptions>()!.Clientes).RedirectUris.Single()
+        );
     }
 
     [Fact]

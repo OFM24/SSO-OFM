@@ -8,7 +8,8 @@ public class RegistrarSsoPropio(IProveedorSsoRepository proveedores, IObjetoRepo
 {
     public async Task EjecutarAsync(string issuer, CancellationToken ct = default)
     {
-        if (await proveedores.BuscarAsync(issuer, ct) is not null) return;
+        if (await proveedores.BuscarAsync(issuer, ct) is not null)
+            return;
         proveedores.Agregar(new ProveedorSso(await objetos.TipoAsync(TiposObjeto.ProveedorSso, ct), "SSO", issuer, clientId: null));
         await proveedores.GuardarAsync(ct);
     }

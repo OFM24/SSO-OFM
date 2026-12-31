@@ -1,3 +1,6 @@
+using Sso.Domain;
+using Sso.Domain.Puertos;
+
 namespace Sso.Application.Puertos;
 
 /// <summary>Hash lento y con sal, propio de contraseñas.</summary>
@@ -39,13 +42,41 @@ public interface ICorreo
 /// <summary>Aplicaciones registradas. El secreto se guarda como hash.</summary>
 public interface IRegistroAplicaciones
 {
-    Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default);
-    Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default);
+    Task<IReadOnlyList<ClienteOidc>> ListarAsync(CancellationToken ct = default);
+    Task<ClienteOidc?> ObtenerAsync(string clientId, CancellationToken ct = default);
 
+    /// <remarks>Escribe en dos tablas, la de clientes y la de aplicaciones asignables: llamar dentro de una <see cref="IUnidadDeTrabajo"/>.</remarks>
     /// <param name="secreto">Nulo para conservar el que tenga.</param>
-    Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default);
+    Task GuardarAsync(ClienteOidc aplicacion, string? secreto, CancellationToken ct = default);
     Task<bool> BorrarAsync(string clientId, CancellationToken ct = default);
     bool EsDeConfiguracion(string clientId);
+}
+
+/// <param name="Aplicacion">Su nombre, para mostrarlo.</param>
+public record Consentimiento(string ClientId, string Aplicacion, IReadOnlyList<string> Scopes, DateTimeOffset? Fecha);
+
+/// <summary>Permisos que cada usuario ha dado a cada aplicación. Los tokens quedan ligados a ellos.</summary>
+public interface IConsentimientos
+{
+    /// <summary>Id de uno vigente que cubra todos los scopes, o null.</summary>
+    Task<string?> BuscarAsync(Guid usuario, string clientId, IEnumerable<string> scopes, CancellationToken ct = default);
+    Task ConcederAsync(Guid usuario, string clientId, IEnumerable<string> scopes, CancellationToken ct = default);
+
+    /// <summary>Uno por aplicación, con todos sus scopes.</summary>
+    Task<IReadOnlyList<Consentimiento>> ListarAsync(Guid usuario, CancellationToken ct = default);
+
+    /// <summary>La aplicación deja de poder renovar sus tokens y tendrá que volver a preguntar. Devuelve false si no tenía permiso.</summary>
+    Task<bool> RetirarAsync(Guid usuario, string clientId, CancellationToken ct = default);
+}
+
+/// <summary>Entrega a una aplicación el aviso de que se ha cerrado una sesión.</summary>
+public interface INotificadorCierre
+{
+    /// <summary>Se puede firmar el aviso: exige un emisor fijo.</summary>
+    bool Disponible { get; }
+
+    /// <summary>Devuelve false si no lo ha recibido y hay que volver a intentarlo.</summary>
+    Task<bool> NotificarAsync(AvisoCierre aviso, string destino, CancellationToken ct = default);
 }
 
 public interface IDeteccionAtaques
