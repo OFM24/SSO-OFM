@@ -1,3 +1,5 @@
+using Sso.Domain;
+
 namespace Sso.Application.Puertos;
 
 /// <summary>Hash lento y con sal, propio de contraseñas.</summary>
@@ -46,6 +48,13 @@ public interface IRegistroAplicaciones
     Task GuardarAsync(ClienteOidc aplicacion, string? secreto, CancellationToken ct = default);
     Task<bool> BorrarAsync(string clientId, CancellationToken ct = default);
     bool EsDeConfiguracion(string clientId);
+}
+
+/// <summary>Entrega a una aplicación el aviso de que se ha cerrado una sesión.</summary>
+public interface INotificadorCierre
+{
+    /// <summary>Devuelve false si no lo ha recibido y hay que volver a intentarlo.</summary>
+    Task<bool> NotificarAsync(AvisoCierre aviso, string destino, CancellationToken ct = default);
 }
 
 public interface IDeteccionAtaques

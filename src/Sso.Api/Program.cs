@@ -55,7 +55,8 @@ servicios.AddScoped<Consentimientos>();
 servicios.AddScoped<EmisorTokens>();
 servicios.AddHttpContextAccessor();
 servicios.AddScoped<Passkeys>();
-servicios.AddHttpClient(AvisosCierre.Cliente, c => c.Timeout = TimeSpan.FromSeconds(5))
+servicios.AddSingleton<INotificadorCierre, NotificadorCierre>();
+servicios.AddHttpClient(NotificadorCierre.Cliente, c => c.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 servicios.AddHostedService<AvisosCierre>();
 servicios.AddSingleton<ColaCorreo>();

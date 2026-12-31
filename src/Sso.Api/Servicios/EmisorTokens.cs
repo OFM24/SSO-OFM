@@ -12,7 +12,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Sso.Api.Servicios;
 
 /// <summary>Decide qué claims lleva cada token. OpenIddict los firma y los registra.</summary>
-public class EmisorTokens(IRegistroAplicaciones aplicaciones, IRolRepository roles, IAvisoCierreRepository avisos)
+public class EmisorTokens(IRegistroAplicaciones aplicaciones, IRolRepository roles, CierreEnAplicaciones cierre)
 {
     public const string ClaimEmpresa = "empresa";
     /// <summary>Lo que pide en acr_values una aplicación que exige dos factores, y lo que se le contesta en acr y amr.</summary>
@@ -27,7 +27,7 @@ public class EmisorTokens(IRegistroAplicaciones aplicaciones, IRolRepository rol
     {
         var (usuario, sesion) = valida;
         var aplicacion = await aplicaciones.ObtenerAsync(clientId, ct);
-        if (aplicacion?.LogoutUri is not null) await avisos.RegistrarParticipanteAsync(sesion.Guid, clientId, ct);
+        if (aplicacion is not null) await cierre.ApuntarAsync(sesion.Guid, aplicacion, ct);
 
         var identidad = NuevaIdentidad();
         identidad.SetClaim(Claims.Subject, usuario.Guid.ToString())

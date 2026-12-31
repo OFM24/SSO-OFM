@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Sso.Api.Adaptadores;
 using Sso.Api.Servicios;
 using Sso.Domain;
 
@@ -258,7 +259,7 @@ public class EstandaresTests(SsoFactory sso) : IClassFixture<SsoFactory>
         {
             b.UseSetting("Sso:Issuer", "https://localhost/");
             b.UseSetting("Sso:Clientes:0:LogoutUri", "https://app.example.com/logout");
-            b.ConfigureTestServices(s => s.AddHostedService<AvisosCierre>().AddHttpClient(AvisosCierre.Cliente).ConfigurePrimaryHttpMessageHandler(() => receptor));
+            b.ConfigureTestServices(s => s.AddHostedService<AvisosCierre>().AddHttpClient(NotificadorCierre.Cliente).ConfigurePrimaryHttpMessageHandler(() => receptor));
         });
         var (nombre, web) = (await sso.RegistrarAsync(), SsoFactory.Navegador(app));
         await web.LoginAsync(nombre, SsoFactory.Password);
