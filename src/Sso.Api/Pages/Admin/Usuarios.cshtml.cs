@@ -6,7 +6,7 @@ using Sso.Domain;
 namespace Sso.Api.Pages.Admin;
 
 [Authorize(nameof(Permiso.VerUsuarios))]
-public class UsuariosModel(AdministrarUsuarios casos) : PaginaAdmin
+public class UsuariosModel(ConsultarUsuarios casos) : PaginaAdmin
 {
     [BindProperty(SupportsGet = true)] public string? Texto { get; set; }
     public IReadOnlyList<Usuario> Lista { get; private set; } = [];

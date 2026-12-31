@@ -12,7 +12,7 @@ public static class ServiceExtensions
         return servicios
             .AddScoped<Alertas>().AddScoped<SegundoFactor>().AddScoped<VerificadorCredenciales>().AddScoped<PoliticaPassword>()
             .AddScoped<IniciarSesion>().AddScoped<RegistrarUsuario>().AddScoped<CambiarPassword>().AddScoped<GestionMfa>()
-            .AddScoped<Sesiones>().AddScoped<GestionApiSecret>().AddScoped<AdministrarUsuarios>().AddScoped<TokensLargaDuracion>()
+            .AddScoped<Sesiones>().AddScoped<GestionApiSecret>().AddScoped<AdministrarUsuarios>().AddScoped<AdministrarPermisos>().AddScoped<ConsultarUsuarios>().AddScoped<UsuariosGestionables>().AddScoped<TokensLargaDuracion>()
             .AddScoped<Auditoria>().AddScoped<AdministrarAplicaciones>().AddScoped<GestionPasskeys>()
             .AddScoped<Autorizador>().AddScoped<AccesoAplicaciones>().AddScoped<AdministrarEmpresas>().AddScoped<RegistrarSsoPropio>()
             .AddScoped<CierreEnAplicaciones>().AddScoped<AplicacionesDeConfiguracion>().AddScoped<ConsultarAuditoria>().AddScoped<GestionConsentimientos>();

@@ -29,7 +29,7 @@ public class CasosDeUsoTests
         Assert.Null(usuario.Objeto.EmpresaMasCercana); // Lo que escribe al registrarse no le da entrada a ninguna.
         var empresa = _falsos.Organizacion.Crear("Acme");
         _falsos.Organizacion.Asignar(new EmpresaAplicacion(empresa.Guid, _falsos.Organizacion.Aplicaciones[0].Guid, _reloj.Momento.UtcDateTime));
-        Assert.Null(await Caso<AdministrarUsuarios>().AsignarEmpresaAsync(usuario.Guid, empresa.Guid, Admin));
+        Assert.Null(await Caso<AdministrarPermisos>().AsignarEmpresaAsync(usuario.Guid, empresa.Guid, Admin));
         Assert.True(await Caso<AdministrarUsuarios>().VerificarAsync(usuario.Guid, Admin));
         _falsos.Eventos.Clear();
         return usuario;
@@ -254,7 +254,7 @@ public class CasosDeUsoTests
     public async Task Un_administrador_asigna_roles_pero_no_cambia_el_suyo()
     {
         var usuario = await CrearAsync();
-        var casos = Caso<AdministrarUsuarios>();
+        var casos = Caso<AdministrarPermisos>();
         Assert.Contains("propio", await casos.AsignarRolesAsync(_falsos.Admin.Guid, CodigoRol.Usuario, [], Admin));
         foreach (var nadie in new[] { usuario.Guid, Guid.NewGuid() })
             Assert.Contains("no existe", await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [], new(nadie, Casa)));
