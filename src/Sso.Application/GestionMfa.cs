@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using Sso.Domain;
 using Sso.Domain.Puertos;
 
@@ -8,14 +7,14 @@ namespace Sso.Application;
 public record ResultadoActivacion(string? Error, IReadOnlyList<string>? Codigos = null, SesionUsuario? Sesion = null);
 
 /// <summary>El usuario administra su propio segundo factor.</summary>
-public class GestionMfa(SegundoFactor mfa, VerificadorCredenciales credenciales, IniciarSesion login, ISeguridadRepository seguridad, Alertas alertas, Auditoria auditoria,
-    TimeProvider reloj, IOptions<OpcionesCuentas> opciones)
+public class GestionMfa(SegundoFactor mfa, VerificadorCredenciales credenciales, IniciarSesion login, ISeguridadRepository seguridad, Autorizador autorizador, Alertas alertas, Auditoria auditoria,
+    TimeProvider reloj)
 {
     public Task<byte[]> ObtenerSecretoPendienteAsync(Usuario usuario, CancellationToken ct = default) => mfa.ObtenerPendienteAsync(usuario, ct);
 
     public Task<int> CodigosDisponiblesAsync(Usuario usuario, CancellationToken ct = default) => seguridad.CodigosDisponiblesAsync(usuario.Guid, ct);
 
-    public bool PuedeDesactivar(Usuario usuario) => !(opciones.Value.MfaObligatorioAdmin && usuario.Rol.Administra);
+    public async Task<bool> PuedeDesactivarAsync(Usuario usuario, CancellationToken ct = default) => !await autorizador.ExigeSegundoFactorAsync(usuario, ct);
 
     /// <param name="sesion">Sesión actual, o null si el usuario está a mitad del login y ya acertó la contraseña.</param>
     public async Task<ResultadoActivacion> ActivarAsync(Usuario usuario, SesionUsuario? sesion, string password, string codigo, ContextoAcceso contexto, CancellationToken ct = default)
@@ -48,7 +47,7 @@ public class GestionMfa(SegundoFactor mfa, VerificadorCredenciales credenciales,
     {
         if (!usuario.MfaActivo) return null;
         if (await credenciales.ConfirmarIdentidadAsync(usuario, password, codigo, contexto, ct) is { } error) return error;
-        if (!PuedeDesactivar(usuario)) return null;
+        if (!await PuedeDesactivarAsync(usuario, ct)) return null;
         await mfa.DesactivarAsync(usuario, ct);
         await AvisarAsync(usuario, "Se ha desactivado la verificación en dos pasos.", contexto, ct);
         return null;

@@ -15,7 +15,7 @@ public class OpcionesCuentas
     [Range(1, 100)] public int MaximoIntentos { get; set; } = 5;
     [Range(1, 1440)] public int BloqueoMinutos { get; set; } = 15;
 
-    /// <summary>Los administradores no pueden entrar sin segundo factor.</summary>
+    /// <summary>Quien administra algo, por su rol o por un acceso a otra empresa, no puede entrar sin segundo factor.</summary>
     public bool MfaObligatorioAdmin { get; set; } = true;
 
     /// <summary>Accesos fallidos por minuto, sumando todas las IP, a partir de los que se considera un ataque.</summary>

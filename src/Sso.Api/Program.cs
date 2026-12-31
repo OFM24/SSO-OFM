@@ -28,7 +28,6 @@ var servicios = builder.Services;
 servicios.AddOptions<SsoOptions>().BindConfiguration("Sso").ValidateDataAnnotations().ValidateOnStart();
 servicios.AddOptions<OpcionesCuentas>().BindConfiguration("Sso").ValidateDataAnnotations().ValidateOnStart();
 var opciones = builder.Configuration.GetSection("Sso").Get<SsoOptions>() ?? new SsoOptions();
-var cuentas = builder.Configuration.GetSection("Sso").Get<OpcionesCuentas>() ?? new OpcionesCuentas();
 
 builder.AddTelemetria();
 builder.WebHost.ConfigureKestrel(k =>
@@ -140,11 +139,7 @@ servicios.AddAuthentication(Sesion.Esquema).AddCookie(o =>
 servicios.AddScoped<IAuthorizationHandler, AutorizacionPermisos>();
 var autorizacion = servicios.AddAuthorizationBuilder();
 foreach (var permiso in Enum.GetValues<Permiso>()) // Una política por permiso, con su nombre.
-    autorizacion.AddPolicy(permiso.ToString(), p =>
-    {
-        p.RequireAuthenticatedUser().AddRequirements(new RequierePermiso(permiso));
-        if (cuentas.MfaObligatorioAdmin) p.RequireClaim(Sesion.ClaimMfa);
-    });
+    autorizacion.AddPolicy(permiso.ToString(), p => p.RequireAuthenticatedUser().AddRequirements(new RequierePermiso(permiso)));
 
 servicios.AddOpenIddict()
     // MySQL no admite el SQL de las operaciones masivas (DELETE con LIMIT en una subconsulta).

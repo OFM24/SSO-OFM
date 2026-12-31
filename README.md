@@ -151,7 +151,7 @@ Para scripts e integraciones que no pueden repetir el login. El usuario los crea
 
 ## Seguridad
 
-- **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para administradores (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
+- **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para quien administre algo, por su rol o por un acceso a otra empresa (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
 - **Passkeys:** permiten entrar sin contraseña ni código, con la huella, la cara o el PIN del dispositivo. Quedan ligadas al dominio del SSO: si cambia, hay que registrarlas de nuevo.
 - **Contraseñas:** Argon2id (32 MiB, 3 pasadas). Las guardadas con PBKDF2 se convierten cuando su dueño entra. Cada comprobación simultánea ocupa 32 MiB: tenlo en cuenta al ajustar `CredencialesSimultaneas`.
 - **Dos factores a petición:** una aplicación que envíe `acr_values=mfa` solo recibe el código si la sesión se abrió con dos factores; a quien no los tenga se le pide activarlos. El token de identidad lleva `auth_time`, `amr` (`pwd` o `mfa`) y `acr`, para que ella lo compruebe.

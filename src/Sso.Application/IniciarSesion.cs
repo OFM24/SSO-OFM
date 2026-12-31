@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using Sso.Domain;
 using Sso.Domain.Puertos;
 
@@ -8,8 +7,8 @@ namespace Sso.Application;
 /// <param name="Sesion">Presente solo si el acceso se completó.</param>
 public record ResultadoLogin(ResultadoAcceso Estado, Usuario? Usuario, SesionUsuario? Sesion);
 
-public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepository seguridad, IPasskeyRepository passkeys, IUsuarioRepository usuarios, AccesoAplicaciones aplicaciones, Alertas alertas, TimeProvider reloj,
-    IOptions<OpcionesCuentas> opciones)
+public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepository seguridad, IPasskeyRepository passkeys, IUsuarioRepository usuarios, AccesoAplicaciones aplicaciones, Autorizador autorizador,
+    Alertas alertas, TimeProvider reloj)
 {
     /// <summary>Comprueba usuario y contraseña y, si se indica, el segundo factor.</summary>
     public async Task<ResultadoLogin> ConPasswordAsync(string identificador, string password, ContextoAcceso contexto, string? codigoMfa = null, CancellationToken ct = default)
@@ -26,7 +25,7 @@ public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepos
             return string.IsNullOrEmpty(codigoMfa)
                 ? await RechazarAsync(ResultadoAcceso.MfaRequerido, usuario, contexto, ct)
                 : await ComprobarMfaAsync(usuario, codigoMfa, contexto, ct);
-        if (opciones.Value.MfaObligatorioAdmin && usuario.Rol.Administra)
+        if (await autorizador.ExigeSegundoFactorAsync(usuario, ct))
             return await RechazarAsync(ResultadoAcceso.MfaPorActivar, usuario, contexto, ct);
         return await CompletarAsync(usuario, contexto, conMfa: false, ct);
     }

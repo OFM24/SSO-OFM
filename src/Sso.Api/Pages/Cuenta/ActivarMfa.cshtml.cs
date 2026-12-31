@@ -7,7 +7,7 @@ using Sso.Domain;
 
 namespace Sso.Api.Pages.Cuenta;
 
-/// <summary>Accesible con la sesión abierta, o a mitad de login si el rol obliga a tener segundo factor.</summary>
+/// <summary>Accesible con la sesión abierta, o a mitad de login si está obligado a tener segundo factor.</summary>
 public class ActivarMfaModel(Sesiones sesiones, GestionMfa mfa) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }

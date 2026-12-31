@@ -167,6 +167,22 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     [Fact]
+    public async Task A_quien_solo_administra_por_un_acceso_se_le_pide_segundo_factor_al_entrar()
+    {
+        var admin = await AdminAsync();
+        var (otra, nombre) = (Nombre("Otra"), await sso.RegistrarAsync());
+        var (_, guid) = await CrearEmpresaAsync(admin, otra);
+        await EnviarAsync(admin, await FichaAsync(nombre), "Conceder", new() { ["Rol"] = "AdminEmpresa", ["Empresa"] = guid });
+
+        var web = sso.Navegador();
+        Assert.Contains("/Cuenta/ActivarMfa", (await web.LoginAsync(nombre, SsoFactory.Password)).Headers.Location!.ToString());
+        await SsoFactory.ActivarMfaAsync(web);
+        Assert.Contains("/Admin/Empresas", await web.GetStringAsync("/"));
+        Assert.Contains(otra, await web.GetStringAsync("/Admin/Empresas"));
+        Assert.DoesNotContain("handler=Desactivar", await web.GetStringAsync("/Cuenta/Seguridad"));
+    }
+
+    [Fact]
     public async Task Una_fecha_mal_escrita_no_concede_un_acceso_sin_fin()
     {
         var admin = await AdminAsync();

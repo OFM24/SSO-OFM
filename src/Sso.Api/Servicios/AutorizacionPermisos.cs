@@ -5,7 +5,7 @@ using Sso.Domain;
 
 namespace Sso.Api.Servicios;
 
-/// <summary>El usuario tiene el permiso sobre alguna rama. Los casos de uso comprueban después si la que pide es una de ellas.</summary>
+/// <summary>El usuario tiene el permiso sobre alguna rama y, si se le exige, ha entrado con segundo factor. Los casos de uso comprueban después si la que pide es una de ellas.</summary>
 public sealed record RequierePermiso(Permiso Permiso) : IAuthorizationRequirement;
 
 /// <summary>Se consulta en cada petición: un permiso retirado deja de valer al momento.</summary>
@@ -13,6 +13,7 @@ public sealed class AutorizacionPermisos(Autorizador autorizador) : Authorizatio
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext contexto, RequierePermiso requisito)
     {
-        if ((await autorizador.DeAsync(contexto.User.FindFirstValue(ClaimTypes.NameIdentifier)))?.Tiene(requisito.Permiso) == true) contexto.Succeed(requisito);
+        if (await autorizador.DeAsync(contexto.User.FindFirstValue(ClaimTypes.NameIdentifier)) is not { } autoridad || !autoridad.Tiene(requisito.Permiso)) return;
+        if (!autorizador.ExigeSegundoFactor(autoridad) || contexto.User.HasClaim(c => c.Type == Sesion.ClaimMfa)) contexto.Succeed(requisito);
     }
 }

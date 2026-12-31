@@ -165,6 +165,27 @@ public class AdministracionTests
     }
 
     [Fact]
+    public async Task Quien_solo_administra_por_un_acceso_tambien_necesita_segundo_factor()
+    {
+        _luis.EstablecerPassword(_falsos.Hash("clave"), _reloj.Momento.UtcDateTime, TimeSpan.FromDays(30));
+        Task<ResultadoLogin> EntrarAsync() => _servicios.GetRequiredService<IniciarSesion>().ConPasswordAsync("luis", "clave", Casa);
+        Assert.Equal(ResultadoAcceso.Permitido, (await EntrarAsync()).Estado);
+        var hasta = _reloj.Momento.UtcDateTime.AddDays(1);
+        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, hasta, Id(_admin), Casa));
+        Assert.Equal(ResultadoAcceso.MfaPorActivar, (await EntrarAsync()).Estado);
+
+        var mfa = _servicios.GetRequiredService<GestionMfa>();
+        var secreto = await mfa.ObtenerSecretoPendienteAsync(_luis);
+        var codigos = (await mfa.ActivarAsync(_luis, null, "", Totp.Codigo(secreto, Totp.Paso(_reloj.Momento)), Casa)).Codigos!;
+        await mfa.DesactivarAsync(_luis, "clave", codigos[0], Casa);
+        Assert.True(_luis.MfaActivo);
+        _reloj.Momento = hasta; // Caducado el acceso, vuelve a ser cosa suya.
+        await mfa.DesactivarAsync(_luis, "clave", codigos[1], Casa);
+        Assert.False(_luis.MfaActivo);
+        Assert.Equal(ResultadoAcceso.Permitido, (await EntrarAsync()).Estado);
+    }
+
+    [Fact]
     public async Task Este_SSO_se_registra_una_sola_vez()
     {
         var caso = _servicios.GetRequiredService<RegistrarSsoPropio>();

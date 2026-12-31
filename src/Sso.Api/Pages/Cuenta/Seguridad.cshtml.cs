@@ -18,7 +18,7 @@ public class SeguridadModel(Sesiones sesiones, GestionMfa mfa, Alertas alertas, 
     public IReadOnlyList<string>? Codigos { get; private set; }
     public IReadOnlyList<Alerta> Alertas { get; private set; } = [];
     public IReadOnlyList<EventoAuditoria> Actividad { get; private set; } = [];
-    public bool PuedeDesactivar => mfa.PuedeDesactivar(Usuario);
+    public bool PuedeDesactivar { get; private set; }
 
     public Task<IActionResult> OnGetAsync(CancellationToken ct) => EjecutarAsync(null, ct);
 
@@ -56,6 +56,7 @@ public class SeguridadModel(Sesiones sesiones, GestionMfa mfa, Alertas alertas, 
         if (await sesiones.ObtenerSesionAsync(User, ct) is not { } valida) return RedirectToPage("Login");
         Usuario = valida.Usuario;
         if (accion is not null) await accion();
+        PuedeDesactivar = await mfa.PuedeDesactivarAsync(Usuario, ct);
         CodigosDisponibles = await mfa.CodigosDisponiblesAsync(Usuario, ct);
         Alertas = await alertas.UltimasAsync(Usuario.Guid, ct);
         Actividad = await auditoria.UltimosAsync(Usuario.Guid, 20, ct: ct);
