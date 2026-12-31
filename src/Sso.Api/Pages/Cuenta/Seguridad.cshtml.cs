@@ -59,7 +59,7 @@ public class SeguridadModel(Sesiones sesiones, GestionMfa mfa, Alertas alertas, 
         PuedeDesactivar = await mfa.PuedeDesactivarAsync(Usuario, ct);
         CodigosDisponibles = await mfa.CodigosDisponiblesAsync(Usuario, ct);
         Alertas = await alertas.UltimasAsync(Usuario.Guid, ct);
-        Actividad = await auditoria.UltimosAsync(Usuario.Guid, 20, ct: ct);
+        Actividad = await auditoria.ActividadAsync(Usuario.Guid, 20, ct);
         Response.Headers.CacheControl = "no-store";
         return Page();
     }

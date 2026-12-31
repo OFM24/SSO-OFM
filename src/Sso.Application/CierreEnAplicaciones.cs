@@ -13,6 +13,12 @@ public class CierreEnAplicaciones(IAvisoCierreRepository avisos, IRegistroAplica
     private const int MaximoIntentos = 6;
     private const int PorVuelta = 50;
 
+    /// <exception cref="DominioException">Pide que se la avise y no hay con qué firmar los avisos.</exception>
+    public void Comprobar(ClienteOidc aplicacion)
+    {
+        if (aplicacion.LogoutUri is not null && !notificador.Disponible) throw new DominioException("Para avisar del cierre de sesión hay que definir Sso:Issuer.");
+    }
+
     /// <summary>La aplicación recibe tokens de la sesión: si lo ha pedido, habrá que avisarla cuando se cierre.</summary>
     public Task ApuntarAsync(Guid sesion, ClienteOidc aplicacion, CancellationToken ct = default) =>
         aplicacion.LogoutUri is null ? Task.CompletedTask : avisos.RegistrarParticipanteAsync(sesion, aplicacion.ClientId, ct);

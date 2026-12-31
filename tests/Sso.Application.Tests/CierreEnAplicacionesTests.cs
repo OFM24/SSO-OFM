@@ -92,6 +92,8 @@ public class CierreEnAplicacionesTests : IAvisoCierreRepository, INotificadorCie
         return Task.CompletedTask;
     }
 
+    bool INotificadorCierre.Disponible => true;
+
     Task<bool> INotificadorCierre.NotificarAsync(AvisoCierre aviso, string destino, CancellationToken ct)
     {
         Assert.Equal("https://crm.example.com/logout", destino);

@@ -7,7 +7,7 @@ using Sso.Domain.Organizacion;
 namespace Sso.Api.Pages.Admin;
 
 [Authorize(nameof(Permiso.VerUsuarios))]
-public class UsuarioModel(AdministrarUsuarios casos, AdministrarAplicaciones aplicaciones, AdministrarEmpresas empresas) : PaginaAdmin
+public class UsuarioModel(AdministrarUsuarios casos, AdministrarEmpresas empresas) : PaginaAdmin
 {
     [BindProperty(SupportsGet = true)] public Guid Guid { get; set; }
     [BindProperty] public CodigoRol? Rol { get; set; }
@@ -18,7 +18,6 @@ public class UsuarioModel(AdministrarUsuarios casos, AdministrarAplicaciones apl
     [BindProperty] public DateOnly? Hasta { get; set; }
     public FichaUsuario Ficha { get; private set; } = null!;
     public string? Error { get; private set; }
-    public IReadOnlyList<RolAplicacion> DeAplicaciones { get; private set; } = [];
 
     /// <summary>Aquellas a las que se le puede asignar.</summary>
     public IReadOnlyList<Empresa> Empresas { get; private set; } = [];
@@ -27,7 +26,6 @@ public class UsuarioModel(AdministrarUsuarios casos, AdministrarAplicaciones apl
     {
         if (await casos.FichaAsync(Guid, Admin, ct) is not { } ficha) return NotFound();
         Ficha = ficha;
-        DeAplicaciones = ficha.AsignaRolesDeAplicacion ? await aplicaciones.RolesAsync(ct: ct) : ficha.RolesDeAplicacion;
         if (ficha.PuedeGestionar) Empresas = await empresas.ListarAsync(Admin, Permiso.GestionarUsuarios, ct);
         return Page();
     }

@@ -186,6 +186,51 @@ public class AdministracionTests
     }
 
     [Fact]
+    public async Task Solo_quien_gestiona_aplicaciones_puede_verlas_y_cambiarlas()
+    {
+        var casos = _servicios.GetRequiredService<AdministrarAplicaciones>();
+        var servidor = new DatosCliente { ClientId = "servidor", Nombre = "Servidor", Confidencial = true };
+        Assert.Null((await casos.GuardarAsync(servidor, nueva: true, Por(_admin))).Error);
+        _falsos.Eventos.Clear();
+        foreach (var nadie in new[] { Por(_delSur), Por(_ana), new Actor(Guid.NewGuid(), Casa) })
+        {
+            Assert.Empty(await casos.ListarAsync(nadie.Guid));
+            Assert.Null(await casos.FichaAsync("servidor", nadie.Guid));
+            Assert.Contains("No puedes", (await casos.GuardarAsync(new() { ClientId = "spa", Nombre = "SPA" }, nueva: true, nadie)).Error);
+            Assert.Null(await casos.RenovarSecretoAsync("servidor", nadie));
+            Assert.False(await casos.BorrarAsync("servidor", nadie));
+            Assert.Contains("No puedes", await casos.CrearRolAsync("servidor", "editor", nadie));
+            await casos.HabilitarAsync("api", false, nadie);
+        }
+        Assert.Equal(["api", "servidor"], (await casos.ListarAsync(_admin.Guid)).Select(a => a.ClientId));
+        Assert.True((await casos.FichaAsync("api", _admin.Guid))!.Habilitada);
+        Assert.Empty(_falsos.Eventos);
+    }
+
+    [Fact]
+    public async Task La_auditoria_completa_exige_su_permiso_y_sin_el_no_se_da_por_intacta()
+    {
+        var auditoria = _servicios.GetRequiredService<ConsultarAuditoria>();
+        await Usuarios.BloquearAsync(_ana.Guid, Por(_delSur));
+        Assert.Empty(await auditoria.UltimosAsync(_delSur.Guid, null, 50));
+        Assert.False((await auditoria.ComprobarAsync(_delSur.Guid)).Comprobada);
+        Assert.Single(await auditoria.UltimosAsync(_admin.Guid, null, 50));
+        Assert.Equal((true, null), await auditoria.ComprobarAsync(_admin.Guid));
+    }
+
+    [Fact]
+    public async Task Avisar_del_cierre_de_sesion_exige_un_emisor_tambien_en_la_configuracion()
+    {
+        var datos = new DatosCliente { ClientId = "crm", Nombre = "CRM", LogoutUri = "https://crm.example.com/logout" };
+        var (panel, configuracion) = (_servicios.GetRequiredService<AdministrarAplicaciones>(), _servicios.GetRequiredService<AplicacionesDeConfiguracion>());
+        Assert.Contains("Sso:Issuer", (await panel.GuardarAsync(datos, nueva: true, Por(_admin))).Error);
+        await Assert.ThrowsAsync<DominioException>(() => configuracion.GuardarAsync(datos, null, []));
+        _falsos.Disponible = true;
+        Assert.Null((await panel.GuardarAsync(datos, nueva: true, Por(_admin))).Error);
+        await configuracion.GuardarAsync(datos, null, []);
+    }
+
+    [Fact]
     public async Task Este_SSO_se_registra_una_sola_vez()
     {
         var caso = _servicios.GetRequiredService<RegistrarSsoPropio>();

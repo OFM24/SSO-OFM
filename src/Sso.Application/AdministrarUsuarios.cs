@@ -6,9 +6,9 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 /// <param name="RolesAsignables">Vacío si quien pregunta solo puede ver al usuario.</param>
-/// <param name="AsignaRolesDeAplicacion">Si no, <paramref name="RolesDeAplicacion"/> es solo para consulta.</param>
+/// <param name="RolesDeAplicacionAsignables">Nulo si quien pregunta no puede asignarlos: <paramref name="RolesDeAplicacion"/> es solo para consulta.</param>
 public record FichaUsuario(Usuario Usuario, IReadOnlyList<Acceso> Accesos, IReadOnlyList<RolAplicacion> RolesDeAplicacion,
-    bool PuedeGestionar, IReadOnlyList<Rol> RolesAsignables, bool AsignaRolesDeAplicacion);
+    bool PuedeGestionar, IReadOnlyList<Rol> RolesAsignables, IReadOnlyList<RolAplicacion>? RolesDeAplicacionAsignables);
 
 /// <summary>Acciones de un administrador sobre otra cuenta. Las que devuelven bool dan false si no existe o no está en las ramas que administra.</summary>
 public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository objetos, IEmpresaRepository empresas, IAccesoRepository accesos, Autorizador autorizador,
@@ -56,7 +56,7 @@ public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository 
         var gestiona = autoridad.PuedeGestionar(usuario);
         return new FichaUsuario(usuario, await accesos.DeUsuarioAsync(guid, ct), await roles.DeUsuarioAsync(guid, ct: ct), gestiona,
             gestiona ? [.. (await usuarios.RolesAsync(ct)).Where(r => autoridad.PuedeAsignar(r, usuario.Objeto))] : [],
-            gestiona && autoridad.Tiene(Permiso.GestionarRoles));
+            gestiona && autoridad.Tiene(Permiso.GestionarRoles) ? await roles.ListarAsync(ct: ct) : null);
     }
 
     /// <summary>Asigna el rol y los de cada aplicación. Los tokens ya emitidos lo reflejan al renovarse. Devuelve un error, o null.</summary>

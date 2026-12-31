@@ -14,9 +14,12 @@ public class RelojFalso : TimeProvider
 
 /// <summary>Persistencia y demás puertos en memoria.</summary>
 public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword, ICifradorSecretos, IPasswordsFiltradas, ICorreo, IDeteccionAtaques, ITokenRepository, IRegistroAplicaciones,
-    IAuditoriaRepository, IRolRepository, IPasskeyRepository, IUnidadDeTrabajo
+    IAuditoriaRepository, IRolRepository, IPasskeyRepository, IUnidadDeTrabajo, INotificadorCierre
 {
     public Task<T> EnTransaccionAsync<T>(Func<Task<T>> trabajo, CancellationToken ct = default) => trabajo();
+
+    public bool Disponible { get; set; }
+    public Task<bool> NotificarAsync(AvisoCierre aviso, string destino, CancellationToken ct = default) => throw new NotSupportedException();
 
     public List<Usuario> Usuarios { get; } = [];
 
@@ -147,6 +150,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         .AddSingleton<IPasswordsFiltradas>(this).AddSingleton<ICorreo>(this).AddSingleton<IDeteccionAtaques>(this)
         .AddSingleton<ITokenRepository>(this).AddSingleton<IRegistroAplicaciones>(this)
         .AddSingleton<IAuditoriaRepository>(this).AddSingleton<IRolRepository>(this).AddSingleton<IPasskeyRepository>(this).AddSingleton<IUnidadDeTrabajo>(this)
+        .AddSingleton<INotificadorCierre>(this).AddSingleton<IAvisoCierreRepository>(new CierreEnAplicacionesTests())
         .AddSingleton<IObjetoRepository>(Organizacion).AddSingleton<IEmpresaRepository>(Organizacion).AddSingleton<IAplicacionRepository>(Organizacion)
         .AddSingleton<IAccesoRepository>(Organizacion).AddSingleton<IProveedorSsoRepository>(Organizacion)
         .BuildServiceProvider(validateScopes: false);

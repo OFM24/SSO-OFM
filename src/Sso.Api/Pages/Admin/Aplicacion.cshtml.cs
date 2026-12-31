@@ -1,13 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using Sso.Application;
 using Sso.Domain;
 
 namespace Sso.Api.Pages.Admin;
 
 [Authorize(nameof(Permiso.GestionarAplicaciones))]
-public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions> opciones) : PaginaAdmin
+public class AplicacionModel(AdministrarAplicaciones casos) : PaginaAdmin
 {
     /// <summary>client_id que se está viendo; nulo al registrar una nueva.</summary>
     [BindProperty(SupportsGet = true)] public string? Id { get; set; }
@@ -31,8 +30,11 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     public string? Secreto { get; private set; }
     public bool SoloLectura => Id is not null && casos.EsDeConfiguracion(Id);
     public IReadOnlyList<ClienteOidc> Apis { get; private set; } = [];
-    public bool Habilitada { get; private set; }
-    public IReadOnlyList<RolAplicacion> Roles { get; private set; } = [];
+
+    /// <summary>Nula al registrar una nueva.</summary>
+    public FichaAplicacion? Ficha { get; private set; }
+    public bool Habilitada => Ficha?.Habilitada == true;
+    public IReadOnlyList<RolAplicacion> Roles => Ficha?.Roles ?? [];
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -51,8 +53,7 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
             LogoutUri = string.IsNullOrWhiteSpace(LogoutUri) ? null : LogoutUri.Trim(),
             InicioUri = string.IsNullOrWhiteSpace(InicioUri) ? null : InicioUri.Trim(), ExigeRol = ExigeRol, Scopes = Scopes, Audiencias = Audiencias
         };
-        if (aplicacion.LogoutUri is not null && opciones.Value.Issuer is null) Error = "Para avisar del cierre de sesión hay que definir Sso:Issuer.";
-        else (Error, Secreto) = await casos.GuardarAsync(aplicacion, nueva: Id is null, Actor, ct);
+        (Error, Secreto) = await casos.GuardarAsync(aplicacion, nueva: Id is null, Actor, ct);
         if (Error is not null)
         {
             await CargarListasAsync(ct);
@@ -94,21 +95,21 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
 
     private async Task<IActionResult> MostrarAsync(CancellationToken ct)
     {
-        if (await casos.ObtenerAsync(Id!, ct) is not { } a) return NotFound();
+        await CargarListasAsync(ct);
+        if (Ficha?.Cliente is not { } a) return NotFound();
         (ClientId, Nombre, Confidencial, Consentimiento, PrimeraParte) = (a.ClientId, a.Nombre, a.Confidencial, a.Consentimiento, a.PrimeraParte);
         (Introspeccion, ClientCredentials, LogoutUri) = (a.Introspeccion, a.ClientCredentials, a.LogoutUri);
         (RedirectUris, PostLogoutRedirectUris) = (string.Join('\n', a.RedirectUris), string.Join('\n', a.PostLogoutRedirectUris));
         (InicioUri, ExigeRol) = (a.InicioUri, a.ExigeRol);
         (Scopes, Audiencias) = ([.. a.Scopes], [.. a.Audiencias]);
-        await CargarListasAsync(ct);
         return Page();
     }
 
     private async Task CargarListasAsync(CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
-        Apis = [.. (await casos.ListarAsync(ct)).Where(a => a.Introspeccion)];
-        if (Id is not null) (Roles, Habilitada) = (await casos.RolesAsync(Id, ct), await casos.EstaHabilitadaAsync(Id, ct));
+        Apis = [.. (await casos.ListarAsync(Admin, ct)).Where(a => a.Introspeccion)];
+        if (Id is not null) Ficha = await casos.FichaAsync(Id, Admin, ct);
     }
 
     private static string[] Lineas(string? texto) => (texto ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -15,7 +15,7 @@ public static class ServiceExtensions
             .AddScoped<Sesiones>().AddScoped<GestionApiSecret>().AddScoped<AdministrarUsuarios>().AddScoped<TokensLargaDuracion>()
             .AddScoped<Auditoria>().AddScoped<AdministrarAplicaciones>().AddScoped<GestionPasskeys>()
             .AddScoped<Autorizador>().AddScoped<AccesoAplicaciones>().AddScoped<AdministrarEmpresas>().AddScoped<RegistrarSsoPropio>()
-            .AddScoped<CierreEnAplicaciones>();
+            .AddScoped<CierreEnAplicaciones>().AddScoped<AplicacionesDeConfiguracion>().AddScoped<ConsultarAuditoria>();
     }
 
     internal static DateTime Ahora(this TimeProvider reloj) => reloj.GetUtcNow().UtcDateTime;

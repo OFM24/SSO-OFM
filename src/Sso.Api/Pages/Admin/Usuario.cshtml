@@ -60,13 +60,13 @@
                 <label>Rol @(u.Rol.EsGlobal ? "(vale para todo)" : "(vale en su empresa y sus filiales)")
                     <select name="Rol">@foreach (var r in ficha.RolesAsignables) { <option value="@r.Codigo" selected="@(r.Guid == u.RolGuid)">@r.Nombre</option> }</select>
                 </label>
-                @foreach (var grupo in Model.DeAplicaciones.GroupBy(r => r.ClienteId))
+                @foreach (var grupo in (ficha.RolesDeAplicacionAsignables ?? ficha.RolesDeAplicacion).GroupBy(r => r.ClienteId))
                 {
                     <div>
                         <p>En <code>@grupo.Key</code></p>
                         @foreach (var r in grupo)
                         {
-                            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(!ficha.AsignaRolesDeAplicacion)" /> @r.Nombre</label>
+                            <label class="opcion"><input type="checkbox" name="RolesAplicacion" value="@r.Guid" checked="@asignados.Contains(r.Guid)" disabled="@(ficha.RolesDeAplicacionAsignables is null)" /> @r.Nombre</label>
                         }
                     </div>
                 }

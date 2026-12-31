@@ -1,4 +1,5 @@
 using Sso.Domain;
+using Sso.Domain.Puertos;
 
 namespace Sso.Application.Puertos;
 
@@ -44,6 +45,7 @@ public interface IRegistroAplicaciones
     Task<IReadOnlyList<ClienteOidc>> ListarAsync(CancellationToken ct = default);
     Task<ClienteOidc?> ObtenerAsync(string clientId, CancellationToken ct = default);
 
+    /// <remarks>Escribe en dos tablas, la de clientes y la de aplicaciones asignables: llamar dentro de una <see cref="IUnidadDeTrabajo"/>.</remarks>
     /// <param name="secreto">Nulo para conservar el que tenga.</param>
     Task GuardarAsync(ClienteOidc aplicacion, string? secreto, CancellationToken ct = default);
     Task<bool> BorrarAsync(string clientId, CancellationToken ct = default);
@@ -53,6 +55,9 @@ public interface IRegistroAplicaciones
 /// <summary>Entrega a una aplicación el aviso de que se ha cerrado una sesión.</summary>
 public interface INotificadorCierre
 {
+    /// <summary>Se puede firmar el aviso: exige un emisor fijo.</summary>
+    bool Disponible { get; }
+
     /// <summary>Devuelve false si no lo ha recibido y hay que volver a intentarlo.</summary>
     Task<bool> NotificarAsync(AvisoCierre aviso, string destino, CancellationToken ct = default);
 }

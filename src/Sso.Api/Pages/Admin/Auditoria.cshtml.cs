@@ -1,13 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sso.Application;
 using Sso.Domain;
 
 namespace Sso.Api.Pages.Admin;
 
 [Authorize(nameof(Permiso.VerAuditoria))]
-public class AuditoriaModel(Auditoria auditoria) : PageModel
+public class AuditoriaModel(ConsultarAuditoria auditoria) : PaginaAdmin
 {
     public const int PorPagina = 50;
     [BindProperty(SupportsGet = true)] public Guid? Usuario { get; set; }
@@ -16,11 +15,11 @@ public class AuditoriaModel(Auditoria auditoria) : PageModel
     public bool Comprobada { get; private set; }
     public long? Alterado { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken ct) => Eventos = await auditoria.UltimosAsync(Usuario, PorPagina, AntesDe, ct);
+    public async Task OnGetAsync(CancellationToken ct) => Eventos = await auditoria.UltimosAsync(Admin, Usuario, PorPagina, AntesDe, ct);
 
     public async Task OnPostAsync(CancellationToken ct)
     {
-        (Comprobada, Alterado) = (true, await auditoria.BuscarAlteracionAsync(ct));
+        (Comprobada, Alterado) = await auditoria.ComprobarAsync(Admin, ct);
         await OnGetAsync(ct);
     }
 }

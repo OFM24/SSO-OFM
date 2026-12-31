@@ -16,8 +16,9 @@ public class Auditoria(IAuditoriaRepository repositorio, TimeProvider reloj)
     internal Task RegistrarAsync(TipoEvento tipo, Guid? usuario, Actor actor, string detalle, CancellationToken ct) =>
         RegistrarAsync(tipo, usuario, actor.Contexto, detalle, actor: actor.Guid, ct: ct);
 
-    public Task<IReadOnlyList<EventoAuditoria>> UltimosAsync(Guid? usuario, int cantidad, long? antesDe = null, CancellationToken ct = default) =>
-        repositorio.UltimosAsync(usuario, cantidad, antesDe, ct);
+    /// <summary>Lo último que ha pasado con una cuenta, para enseñárselo a su dueño. Lo demás se ve con <see cref="ConsultarAuditoria"/>.</summary>
+    public Task<IReadOnlyList<EventoAuditoria>> ActividadAsync(Guid usuario, int cantidad, CancellationToken ct = default) =>
+        repositorio.UltimosAsync(usuario, cantidad, ct: ct);
 
     /// <summary>Un usuario con la sesión abierta entra, o no puede entrar, en una aplicación.</summary>
     public Task RegistrarAplicacionAsync(Guid usuario, ContextoAcceso contexto, ResultadoAcceso resultado, CancellationToken ct = default) =>
@@ -27,7 +28,4 @@ public class Auditoria(IAuditoriaRepository repositorio, TimeProvider reloj)
     public Task RegistrarConsentimientoAsync(Guid usuario, string clientId, IEnumerable<string>? scopes, ContextoAcceso contexto, CancellationToken ct = default) =>
         RegistrarAsync(scopes is null ? TipoEvento.ConsentimientoRetirado : TipoEvento.ConsentimientoConcedido, usuario, contexto,
             scopes is null ? clientId : $"{clientId}: {string.Join(' ', scopes)}", ct: ct);
-
-    /// <summary>Id del primer evento alterado o que falta, o null si el registro está intacto.</summary>
-    public Task<long?> BuscarAlteracionAsync(CancellationToken ct = default) => repositorio.BuscarAlteracionAsync(ct);
 }
