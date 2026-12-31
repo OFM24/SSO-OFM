@@ -70,12 +70,13 @@ public class CuentaTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     [Fact]
-    public async Task ApiSecret_se_muestra_una_vez_y_se_guarda_como_hash()
+    public async Task ApiSecret_se_muestra_una_vez_se_guarda_como_hash_y_no_se_ofrece_en_el_menu()
     {
         var nombre = await sso.RegistrarAsync();
         var web = sso.Navegador();
         Assert.Equal(HttpStatusCode.Redirect, (await web.GetAsync("/Cuenta/ApiSecret")).StatusCode);
         await web.LoginAsync(nombre, SsoFactory.Password);
+        foreach (var pagina in new[] { "/", "/Cuenta/Seguridad" }) Assert.DoesNotContain("ApiSecret", await web.GetStringAsync(pagina)); // Ningún endpoint lo acepta aún.
         var html = await (await web.EnviarAsync("/Cuenta/ApiSecret", new())).TextoAsync();
         var secreto = Regex.Match(html, "id=\"secreto\">([^<]+)").Groups[1].Value;
         Assert.StartsWith("sso_", secreto);

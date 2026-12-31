@@ -25,13 +25,11 @@ public class FalsaOrganizacion : IObjetoRepository, IEmpresaRepository, IAplicac
 
     Task<Objeto?> IObjetoRepository.ObtenerAsync(Guid guid, CancellationToken ct) => Task.FromResult(Empresas.Select(e => e.Objeto).SingleOrDefault(o => o.Guid == guid));
     public Task<TipoObjeto> TipoAsync(Guid guid, CancellationToken ct = default) => Task.FromResult(Catalogo.Tipos.Single(t => t.Guid == guid));
-    public Task<IReadOnlyList<Objeto>> RamaAsync(Guid raiz, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<IAsyncDisposable> BloquearArbolAsync(CancellationToken ct = default)
     {
         Bloqueos++;
         return Task.FromResult<IAsyncDisposable>(new MemoryStream());
     }
-    public void Agregar(Objeto objeto) => throw new NotSupportedException();
 
     public Task<Empresa?> ObtenerAsync(Guid guid, CancellationToken ct = default) => Task.FromResult(Empresas.SingleOrDefault(e => e.Guid == guid));
     public Task<Empresa?> DeObjetoAsync(Guid objeto, CancellationToken ct = default) => Task.FromResult(Empresas.SingleOrDefault(e => e.ObjetoGuid == objeto));

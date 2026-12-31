@@ -5,6 +5,7 @@ using Sso.Application;
 
 namespace Sso.Api.Pages.Cuenta;
 
+/// <summary>Sin enlazar: todavía ningún endpoint acepta el secreto que genera.</summary>
 [Authorize]
 public class ApiSecretModel(GestionApiSecret secretos) : PageModel
 {

@@ -21,8 +21,7 @@ public static class Menu
         new("/Cuenta/Passkeys", "Passkeys", "Entrar con la huella, la cara o el PIN"),
         new("/Cuenta/Aplicaciones", "Aplicaciones autorizadas", "Permisos que has dado a otras aplicaciones"),
         new("/Cuenta/Tokens", "Tokens de larga duración", "Acceso para scripts e integraciones"),
-        new("/Cuenta/CambiarPassword", "Cambiar contraseña", "Cierra las sesiones que tengas abiertas"),
-        new("/Cuenta/ApiSecret", "API secret", "Generar uno nuevo")
+        new("/Cuenta/CambiarPassword", "Cambiar contraseña", "Cierra las sesiones que tengas abiertas")
     ];
 
     private static readonly IReadOnlyList<(Permiso Permiso, EntradaMenu Entrada)> Administracion =
