@@ -19,7 +19,7 @@ public class AvisosCierre(IServiceScopeFactory ambitos, ILogger<AvisosCierre> lo
                     await using var ambito = ambitos.CreateAsyncScope();
                     await ambito.ServiceProvider.GetRequiredService<CierreEnAplicaciones>().EnviarPendientesAsync(ct);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     log.LogWarning("No se pudieron leer los avisos de cierre de sesión: {Motivo}", ex.Message);
                     await Task.Delay(TimeSpan.FromSeconds(15), ct);
