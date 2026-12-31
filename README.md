@@ -169,6 +169,7 @@ Accesos, fallos, cambios de contraseña, MFA y passkeys, sesiones cerradas y acc
 
 - **No se puede modificar:** dos triggers de MySQL rechazan cambiar o borrar eventos. Con el binlog activo, crearlos exige `log_bin_trust_function_creators=1` o un usuario con más permisos; si faltan, el SSO lo avisa al arrancar.
 - **Si alguien los quita, se nota:** cada evento lleva un sello encadenado al anterior, con una clave que protege el certificado de cifrado. `/Admin/Auditoria` lo comprueba.
+- **Si no se puede leer esa clave, el SSO no arranca.** Casi siempre es que falta el certificado de cifrado con el que se guardó: ponlo en `Sso:CertificadosCifradoAnteriores`. Si se ha perdido de verdad, copia el valor de `auditoria_cadena.Clave` en un sitio seguro y ejecuta `UPDATE auditoria_cadena SET Clave = NULL WHERE Id = 1`: al arrancar crea otra, y los eventos anteriores constarán como alterados.
 - **Límite:** quien controle a la vez la base de datos y ese certificado podría rehacerla. Para evitarlo, envía además los logs a otro sistema.
 - Contiene datos personales y no se borra sola: decide su retención.
 

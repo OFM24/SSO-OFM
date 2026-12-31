@@ -14,8 +14,10 @@ public class RelojFalso : TimeProvider
 
 /// <summary>Persistencia y demás puertos en memoria.</summary>
 public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword, ICifradorSecretos, IPasswordsFiltradas, ICorreo, IDeteccionAtaques, ITokenRepository, IRegistroAplicaciones,
-    IAuditoriaRepository, IRolRepository, IPasskeyRepository
+    IAuditoriaRepository, IRolRepository, IPasskeyRepository, IUnidadDeTrabajo
 {
+    public Task<T> EnTransaccionAsync<T>(Func<Task<T>> trabajo, CancellationToken ct = default) => trabajo();
+
     public List<Usuario> Usuarios { get; } = [];
 
     /// <summary>Administrador de todo, aparte de los usuarios de cada test.</summary>
@@ -144,7 +146,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         .AddSingleton<IUsuarioRepository>(this).AddSingleton<ISeguridadRepository>(this).AddSingleton<IHasherPassword>(this).AddSingleton<ICifradorSecretos>(this)
         .AddSingleton<IPasswordsFiltradas>(this).AddSingleton<ICorreo>(this).AddSingleton<IDeteccionAtaques>(this)
         .AddSingleton<ITokenRepository>(this).AddSingleton<IRegistroAplicaciones>(this)
-        .AddSingleton<IAuditoriaRepository>(this).AddSingleton<IRolRepository>(this).AddSingleton<IPasskeyRepository>(this)
+        .AddSingleton<IAuditoriaRepository>(this).AddSingleton<IRolRepository>(this).AddSingleton<IPasskeyRepository>(this).AddSingleton<IUnidadDeTrabajo>(this)
         .AddSingleton<IObjetoRepository>(Organizacion).AddSingleton<IEmpresaRepository>(Organizacion).AddSingleton<IAplicacionRepository>(Organizacion)
         .AddSingleton<IAccesoRepository>(Organizacion).AddSingleton<IProveedorSsoRepository>(Organizacion)
         .BuildServiceProvider(validateScopes: false);

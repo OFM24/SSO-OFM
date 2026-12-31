@@ -63,6 +63,14 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public SsoDbContext CrearContexto() => _bd.CrearContexto();
 
+    /// <summary>Como en una instalación nueva: sin claves de Data Protection ni la de auditoría, que va cifrada con ellas.</summary>
+    public async Task EstrenarClavesAsync()
+    {
+        await using var db = CrearContexto();
+        await db.DataProtectionKeys.ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlRawAsync("UPDATE `auditoria_cadena` SET `Clave` = NULL WHERE `Id` = 1");
+    }
+
     public HttpClient Navegador(string? ip = null) => Navegador(this, ip);
 
     public static HttpClient Navegador(WebApplicationFactory<Program> app, string? ip = null)
