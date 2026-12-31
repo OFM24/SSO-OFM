@@ -6,11 +6,11 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 /// <param name="Aplicaciones">Vacío si quien pregunta no puede asignarlas.</param>
-public record FichaEmpresa(Empresa Empresa, bool PuedeGestionar, bool PuedeMover, IReadOnlyList<Domain.Organizacion.Aplicacion> Aplicaciones, IReadOnlySet<Guid> Asignadas);
+public record FichaEmpresa(Empresa Empresa, bool PuedeGestionar, bool PuedeMover, IReadOnlyList<Aplicacion> Aplicaciones, IReadOnlySet<Guid> Asignadas);
 
 /// <summary>Alta y cambios de empresas y filiales. Cada administrador ve y cambia solo las de sus ramas; lo demás, para él, no existe.</summary>
 public class AdministrarEmpresas(IEmpresaRepository empresas, IObjetoRepository objetos, IAplicacionRepository aplicaciones, Autorizador autorizador,
-    Auditoria auditoria, TimeProvider reloj, ILogger<AdministrarEmpresas> log)
+    IUnidadDeTrabajo trabajo, Auditoria auditoria, TimeProvider reloj, ILogger<AdministrarEmpresas> log)
 {
     private const string NoExiste = "La empresa no existe.";
 
@@ -36,7 +36,7 @@ public class AdministrarEmpresas(IEmpresaRepository empresas, IObjetoRepository 
             empresas.Agregar(empresa);
             await GuardarAsync("crear", empresa, actor, ct);
             return empresa.Guid;
-        });
+        }, ct);
 
     public Task<(string? Error, Guid Empresa)> CambiarAsync(Guid guid, string razonSocial, string? identificador, Actor actor, CancellationToken ct = default) =>
         IntentarAsync(async () =>
@@ -45,20 +45,19 @@ public class AdministrarEmpresas(IEmpresaRepository empresas, IObjetoRepository 
             empresa.Cambiar(razonSocial, Leer(identificador));
             await GuardarAsync("cambiar", empresa, actor, ct);
             return guid;
-        });
+        }, ct);
 
     /// <summary>Se lleva toda su rama. Hay que administrar tanto el lugar del que sale como el de destino.</summary>
     public Task<(string? Error, Guid Empresa)> MoverAsync(Guid guid, Guid? matriz, Actor actor, CancellationToken ct = default) =>
-        IntentarAsync(async () =>
+        BloqueandoElArbolAsync(() => IntentarAsync(async () =>
         {
-            await using var bloqueo = await objetos.BloquearArbolAsync(ct); // Lo primero: descarta lo leído antes.
             var (autoridad, empresa) = await GestionableAsync(guid, actor.Guid, ct);
             if (!autoridad.Puede(Permiso.GestionarEmpresas, empresa.Objeto.Padre)) throw new DominioException("No puedes mover esta empresa: no administras su matriz.");
             var destino = await MatrizAsync(matriz, actor.Guid, ct);
             empresa.CambiarMatriz(destino);
             await GuardarAsync($"mover a {destino?.RazonSocial ?? "la raíz"}", empresa, actor, ct);
             return guid;
-        });
+        }, ct), ct);
 
     /// <summary>Al deshabilitarla, nadie de su rama puede entrar; al habilitarla, todo vuelve a como estaba.</summary>
     public Task<(string? Error, Guid Empresa)> HabilitarAsync(Guid guid, bool habilitar, Actor actor, CancellationToken ct = default) =>
@@ -71,7 +70,7 @@ public class AdministrarEmpresas(IEmpresaRepository empresas, IObjetoRepository 
             else empresa.Objeto.Deshabilitar();
             await GuardarAsync(habilitar ? "habilitar" : "deshabilitar", empresa, actor, ct);
             return guid;
-        });
+        }, ct);
 
     /// <summary>Deja a la empresa exactamente con estas aplicaciones. Sus filiales no las heredan.</summary>
     public Task<(string? Error, Guid Empresa)> EstablecerAplicacionesAsync(Guid guid, IReadOnlyCollection<Guid> elegidas, Actor actor, CancellationToken ct = default) =>
@@ -86,7 +85,7 @@ public class AdministrarEmpresas(IEmpresaRepository empresas, IObjetoRepository 
             foreach (var aplicacion in existentes.ExceptBy(seMantienen.Select(a => a.AplicacionGuid), a => a.Guid)) aplicaciones.Asignar(new EmpresaAplicacion(guid, aplicacion.Guid, ahora));
             await GuardarAsync($"aplicaciones [{string.Join(", ", existentes.Select(a => a.ClientId ?? a.Nombre))}]", empresa, actor, ct);
             return guid;
-        });
+        }, ct);
 
     private async Task<(Autoridad, Empresa)?> BuscarAsync(Guid guid, Guid admin, Permiso permiso, CancellationToken ct) =>
         await autorizador.DeAsync(admin, ct) is { } autoridad && await empresas.ObtenerAsync(guid, ct) is { } empresa && autoridad.Puede(permiso, empresa.Objeto) ? (autoridad, empresa) : null;
@@ -109,11 +108,19 @@ public class AdministrarEmpresas(IEmpresaRepository empresas, IObjetoRepository 
         log.LogWarning("Administración: {Accion} sobre la empresa {EmpresaGuid} por {AdminGuid}", accion, empresa.Guid, actor.Guid);
     }
 
-    private static async Task<(string? Error, Guid Empresa)> IntentarAsync(Func<Task<Guid>> accion)
+    /// <summary>El bloqueo rodea a la transacción: soltarlo antes de confirmarla dejaría a otro decidir con el árbol anterior.</summary>
+    private async Task<T> BloqueandoElArbolAsync<T>(Func<Task<T>> accion, CancellationToken ct)
+    {
+        await using var bloqueo = await objetos.BloquearArbolAsync(ct); // Descarta lo leído antes.
+        return await accion();
+    }
+
+    /// <summary>El cambio y su auditoría se guardan juntos. Un dato que no cumple las reglas lo deshace todo y se devuelve como error.</summary>
+    private async Task<(string? Error, Guid Empresa)> IntentarAsync(Func<Task<Guid>> accion, CancellationToken ct)
     {
         try
         {
-            return (null, await accion());
+            return (null, await trabajo.EnTransaccionAsync(accion, ct));
         }
         catch (DominioException ex)
         {
