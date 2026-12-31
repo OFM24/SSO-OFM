@@ -27,7 +27,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public List<Alerta> Alertas { get; } = [];
     public List<EventoAuditoria> Eventos { get; } = [];
     public IEnumerable<ResultadoAcceso> Auditoria => Eventos.Where(e => e.Tipo == TipoEvento.Acceso).Select(e => e.Resultado!.Value);
-    public List<Aplicacion> Aplicaciones { get; } = [new() { ClientId = "api", Nombre = "API", Confidencial = true, Introspeccion = true }];
+    public List<ClienteOidc> Aplicaciones { get; } = [ClienteOidc.Crear(new() { ClientId = "api", Nombre = "API", Confidencial = true, Introspeccion = true })];
     public List<RolAplicacion> RolesApp { get; } = [];
     public List<Passkey> Passkeys { get; } = [];
     public string PrefijoHash { get; set; } = "hash:";
@@ -67,9 +67,9 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public Task<IReadOnlyList<EventoAuditoria>> UltimosAsync(Guid? usuario, int cantidad, long? antesDe = null, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<EventoAuditoria>>(Eventos);
     public Task<long?> BuscarAlteracionAsync(CancellationToken ct = default) => Task.FromResult<long?>(null);
 
-    public Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Aplicacion>>(Aplicaciones);
-    public Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default) => Task.FromResult(Aplicaciones.SingleOrDefault(a => a.ClientId == clientId));
-    public Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default)
+    public Task<IReadOnlyList<ClienteOidc>> ListarAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ClienteOidc>>(Aplicaciones);
+    public Task<ClienteOidc?> ObtenerAsync(string clientId, CancellationToken ct = default) => Task.FromResult(Aplicaciones.SingleOrDefault(a => a.ClientId == clientId));
+    public Task GuardarAsync(ClienteOidc aplicacion, string? secreto, CancellationToken ct = default)
     {
         Aplicaciones.RemoveAll(a => a.ClientId == aplicacion.ClientId);
         Aplicaciones.Add(aplicacion);

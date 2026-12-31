@@ -287,7 +287,7 @@ public class CasosDeUsoTests
     public async Task El_secreto_se_entrega_al_crearlo_y_lo_de_la_configuracion_no_se_toca()
     {
         var casos = Caso<AdministrarAplicaciones>();
-        var app = new Aplicacion { ClientId = "servidor", Nombre = "Servidor", Confidencial = true };
+        var app = new DatosCliente { ClientId = "servidor", Nombre = "Servidor", Confidencial = true };
         Assert.Equal(43, (await casos.GuardarAsync(app, true, "admin", Casa)).Secreto!.Length); // 256 bits.
         Assert.Equal((null, null), await casos.GuardarAsync(app with { Nombre = "Otro" }, false, "admin", Casa));
         Assert.Contains("Ya existe", (await casos.GuardarAsync(app, true, "admin", Casa)).Error);

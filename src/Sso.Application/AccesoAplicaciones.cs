@@ -17,9 +17,9 @@ public class AccesoAplicaciones(IEmpresaRepository empresas, IAplicacionReposito
     public async Task<IReadOnlySet<string>> DisponiblesAsync(Usuario usuario, CancellationToken ct = default) => (await PermitidasAsync(usuario, ct)).Select(a => a.ClientId).ToHashSet();
 
     /// <summary>Las que se le ofrecen en el inicio: puede entrar en ellas y tienen dirección.</summary>
-    public async Task<IReadOnlyList<Aplicacion>> LanzadorAsync(Usuario usuario, CancellationToken ct = default) => [.. (await PermitidasAsync(usuario, ct)).Where(a => a.InicioUri is not null)];
+    public async Task<IReadOnlyList<ClienteOidc>> LanzadorAsync(Usuario usuario, CancellationToken ct = default) => [.. (await PermitidasAsync(usuario, ct)).Where(a => a.InicioUri is not null)];
 
-    private async Task<IReadOnlyList<Aplicacion>> PermitidasAsync(Usuario usuario, CancellationToken ct)
+    private async Task<IReadOnlyList<ClienteOidc>> PermitidasAsync(Usuario usuario, CancellationToken ct)
     {
         if (await EmpresaDeAsync(usuario, ct) is not { } empresa) return [];
         var asignadas = (await aplicaciones.DisponiblesAsync(empresa.Guid, reloj.Ahora(), ct)).Select(a => a.ClientId).ToHashSet();

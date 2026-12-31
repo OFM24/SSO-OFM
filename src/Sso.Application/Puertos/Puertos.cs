@@ -39,11 +39,11 @@ public interface ICorreo
 /// <summary>Aplicaciones registradas. El secreto se guarda como hash.</summary>
 public interface IRegistroAplicaciones
 {
-    Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default);
-    Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default);
+    Task<IReadOnlyList<ClienteOidc>> ListarAsync(CancellationToken ct = default);
+    Task<ClienteOidc?> ObtenerAsync(string clientId, CancellationToken ct = default);
 
     /// <param name="secreto">Nulo para conservar el que tenga.</param>
-    Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default);
+    Task GuardarAsync(ClienteOidc aplicacion, string? secreto, CancellationToken ct = default);
     Task<bool> BorrarAsync(string clientId, CancellationToken ct = default);
     bool EsDeConfiguracion(string clientId);
 }

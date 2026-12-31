@@ -50,19 +50,20 @@ public static class Inicializador
     private static async Task GuardarClienteAsync(IRegistroAplicaciones registro, IRolRepository roles, ClienteOptions cliente, Uri? issuer)
     {
         var confidencial = !string.IsNullOrEmpty(cliente.ClientSecret);
-        var aplicacion = new Aplicacion
+        var datos = new DatosCliente
         {
             ClientId = cliente.ClientId, Nombre = cliente.Nombre ?? cliente.ClientId, Confidencial = confidencial, PrimeraParte = cliente.PrimeraParte,
             Introspeccion = cliente.Introspeccion, ClientCredentials = confidencial, Consentimiento = cliente.Consentimiento,
-            Scopes = cliente.Scopes.Count > 0 ? cliente.Scopes : Aplicacion.ScopesDisponibles,
+            Scopes = cliente.Scopes.Count > 0 ? cliente.Scopes : ClienteOidc.ScopesDisponibles,
             RedirectUris = cliente.RedirectUris, PostLogoutRedirectUris = cliente.PostLogoutRedirectUris, Audiencias = cliente.Audiencias, LogoutUri = cliente.LogoutUri,
             InicioUri = cliente.InicioUri, ExigeRol = cliente.ExigeRol
         };
+        ClienteOidc aplicacion;
         List<RolAplicacion> propios;
         try
         {
             propios = [.. cliente.Roles.Select(r => new RolAplicacion(cliente.ClientId, r))];
-            aplicacion.Validar();
+            aplicacion = ClienteOidc.Crear(datos);
         }
         catch (DominioException ex)
         {

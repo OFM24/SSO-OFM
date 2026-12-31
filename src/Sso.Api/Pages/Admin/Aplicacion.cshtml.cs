@@ -33,7 +33,7 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     public string? Error { get; private set; }
     public string? Secreto { get; private set; }
     public bool SoloLectura => Id is not null && casos.EsDeConfiguracion(Id);
-    public IReadOnlyList<Aplicacion> Apis { get; private set; } = [];
+    public IReadOnlyList<ClienteOidc> Apis { get; private set; } = [];
     public bool Habilitada { get; private set; }
     public IReadOnlyList<RolAplicacion> Roles { get; private set; } = [];
     private string? Admin => User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -42,14 +42,14 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         if (Id is not null) return await MostrarAsync(ct);
-        Scopes = [.. Aplicacion.ScopesDisponibles];
+        Scopes = [.. ClienteOidc.ScopesDisponibles];
         await CargarListasAsync(ct);
         return Page();
     }
 
     public async Task<IActionResult> OnPostGuardarAsync(CancellationToken ct)
     {
-        var aplicacion = new Aplicacion
+        var aplicacion = new DatosCliente
         {
             ClientId = Id ?? ClientId?.Trim() ?? "", Nombre = Nombre ?? "", Confidencial = Confidencial, Consentimiento = Consentimiento, PrimeraParte = PrimeraParte,
             Introspeccion = Introspeccion, ClientCredentials = ClientCredentials, RedirectUris = Lineas(RedirectUris), PostLogoutRedirectUris = Lineas(PostLogoutRedirectUris),

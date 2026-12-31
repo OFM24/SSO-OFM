@@ -18,7 +18,7 @@ public class TokensModel(Sesiones sesiones, TokensLargaDuracion tokens) : PageMo
     public string? Error { get; private set; }
     public string? Valor { get; private set; }
     public bool TieneMfa { get; private set; }
-    public IReadOnlyList<Aplicacion> Apis { get; private set; } = [];
+    public IReadOnlyList<ClienteOidc> Apis { get; private set; } = [];
     public IReadOnlyList<TokenLargaDuracion> Tokens { get; private set; } = [];
 
     public Task<IActionResult> OnGetAsync(CancellationToken ct) => EjecutarAsync(null, ct);

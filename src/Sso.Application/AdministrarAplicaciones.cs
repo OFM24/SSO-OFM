@@ -10,8 +10,8 @@ namespace Sso.Application;
 /// <summary>Alta, cambios y baja de aplicaciones y de sus roles por un administrador.</summary>
 public class AdministrarAplicaciones(IRegistroAplicaciones registro, IRolRepository roles, IAplicacionRepository asignables, Auditoria auditoria, ILogger<AdministrarAplicaciones> log)
 {
-    public Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default) => registro.ListarAsync(ct);
-    public Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default) => registro.ObtenerAsync(clientId, ct);
+    public Task<IReadOnlyList<ClienteOidc>> ListarAsync(CancellationToken ct = default) => registro.ListarAsync(ct);
+    public Task<ClienteOidc?> ObtenerAsync(string clientId, CancellationToken ct = default) => registro.ObtenerAsync(clientId, ct);
     public Task<IReadOnlyList<RolAplicacion>> RolesAsync(string? clientId = null, CancellationToken ct = default) => roles.ListarAsync(clientId, ct);
 
     /// <summary>Las definidas en la configuración se reescriben al arrancar: solo se cambian allí.</summary>
@@ -29,11 +29,12 @@ public class AdministrarAplicaciones(IRegistroAplicaciones registro, IRolReposit
     }
 
     /// <summary>Crea o cambia una aplicación. Si estrena secreto lo devuelve: no se podrá recuperar después.</summary>
-    public async Task<(string? Error, string? Secreto)> GuardarAsync(Aplicacion aplicacion, bool nueva, string? admin, ContextoAcceso contexto, CancellationToken ct = default)
+    public async Task<(string? Error, string? Secreto)> GuardarAsync(DatosCliente datos, bool nueva, string? admin, ContextoAcceso contexto, CancellationToken ct = default)
     {
+        ClienteOidc aplicacion;
         try
         {
-            aplicacion.Validar();
+            aplicacion = ClienteOidc.Crear(datos);
         }
         catch (DominioException ex)
         {

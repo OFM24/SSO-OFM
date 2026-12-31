@@ -16,7 +16,7 @@ public class ConsentimientoModel(Sesiones sesiones, IRegistroAplicaciones aplica
 {
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
     [BindProperty] public bool Aceptar { get; set; }
-    public Aplicacion Aplicacion { get; private set; } = null!;
+    public ClienteOidc Aplicacion { get; private set; } = null!;
     public IReadOnlyList<string> Scopes { get; private set; } = [];
     public string Destino { get; private set; } = "";
 

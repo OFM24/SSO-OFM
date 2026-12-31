@@ -65,7 +65,7 @@ public class Consentimientos(IOpenIddictAuthorizationManager autorizaciones, IOp
         "profile" => "Tu nombre de usuario y tu empresa",
         "email" => "Tu dirección de email",
         "roles" => "Tus roles",
-        Aplicacion.AccesoSinConexion => "Mantener el acceso cuando no estés usando la aplicación",
+        ClienteOidc.AccesoSinConexion => "Mantener el acceso cuando no estés usando la aplicación",
         _ => scope
     };
 }

@@ -16,7 +16,7 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
     public static readonly TimeSpan Retencion = TimeSpan.FromDays(180);
 
     /// <summary>APIs para las que puede pedirlos: las que saben validarlos y su empresa tiene asignadas.</summary>
-    public async Task<IReadOnlyList<Aplicacion>> ApisAsync(Usuario usuario, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClienteOidc>> ApisAsync(Usuario usuario, CancellationToken ct = default)
     {
         var disponibles = await acceso.DisponiblesAsync(usuario, ct);
         return [.. (await aplicaciones.ListarAsync(ct)).Where(a => a.Introspeccion && disponibles.Contains(a.ClientId))];

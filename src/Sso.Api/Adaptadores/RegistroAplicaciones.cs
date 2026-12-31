@@ -9,7 +9,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Sso.Api.Adaptadores;
 
-/// <summary>Traduce entre <see cref="Aplicacion"/> y los clientes de OpenIddict, que guarda el secreto como hash.</summary>
+/// <summary>Traduce entre <see cref="ClienteOidc"/> y los clientes de OpenIddict, que guarda el secreto como hash.</summary>
 public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplicacionRepository asignables, IOptions<SsoOptions> opciones) : IRegistroAplicaciones
 {
     private const string PropiedadAudiencias = "sso:audiencias";
@@ -17,14 +17,14 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
     private const string PropiedadInicio = "sso:inicio_uri";
     private const string PropiedadExigeRol = "sso:exige_rol";
 
-    public async Task<IReadOnlyList<Aplicacion>> ListarAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ClienteOidc>> ListarAsync(CancellationToken ct = default)
     {
-        var lista = new List<Aplicacion>();
+        var lista = new List<ClienteOidc>();
         await foreach (var cliente in manager.ListAsync(cancellationToken: ct)) lista.Add(await LeerAsync(cliente, ct));
         return [.. lista.OrderBy(a => a.Nombre, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    public async Task<Aplicacion?> ObtenerAsync(string clientId, CancellationToken ct = default) =>
+    public async Task<ClienteOidc?> ObtenerAsync(string clientId, CancellationToken ct = default) =>
         await manager.FindByClientIdAsync(clientId, ct) is { } cliente ? await LeerAsync(cliente, ct) : null;
 
     public bool EsDeConfiguracion(string clientId) => opciones.Value.Clientes.Any(c => c.ClientId == clientId);
@@ -36,7 +36,7 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
         return true;
     }
 
-    public async Task GuardarAsync(Aplicacion aplicacion, string? secreto, CancellationToken ct = default)
+    public async Task GuardarAsync(ClienteOidc aplicacion, string? secreto, CancellationToken ct = default)
     {
         var existente = await manager.FindByClientIdAsync(aplicacion.ClientId, ct);
         var descriptor = new OpenIddictApplicationDescriptor();
@@ -45,7 +45,7 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
         descriptor.ClientSecret = aplicacion.Confidencial ? secreto ?? descriptor.ClientSecret : null;
         descriptor.ClientType = aplicacion.Confidencial ? ClientTypes.Confidential : ClientTypes.Public;
         descriptor.ConsentType = aplicacion.Consentimiento ? ConsentTypes.Explicit : ConsentTypes.Implicit;
-        descriptor.DisplayName = aplicacion.Nombre.Trim();
+        descriptor.DisplayName = aplicacion.Nombre;
 
         descriptor.Permissions.Clear();
         descriptor.Requirements.Clear();
@@ -55,7 +55,7 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
             descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.EndSession,
                 Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code]);
             // El protocolo no trata offline_access como un scope más: lo autoriza el permiso de refresco.
-            descriptor.Permissions.UnionWith(aplicacion.Scopes.Select(s => s == Aplicacion.AccesoSinConexion ? Permissions.GrantTypes.RefreshToken : Permissions.Prefixes.Scope + s));
+            descriptor.Permissions.UnionWith(aplicacion.Scopes.Select(s => s == ClienteOidc.AccesoSinConexion ? Permissions.GrantTypes.RefreshToken : Permissions.Prefixes.Scope + s));
             descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         }
         if (aplicacion.Introspeccion) descriptor.Permissions.Add(Permissions.Endpoints.Introspection);
@@ -76,12 +76,12 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
         await asignables.RegistrarAsync(aplicacion.ClientId, aplicacion.Nombre, ct); // Para poder asignarla a empresas.
     }
 
-    private async Task<Aplicacion> LeerAsync(object cliente, CancellationToken ct)
+    private async Task<ClienteOidc> LeerAsync(object cliente, CancellationToken ct)
     {
         var d = new OpenIddictApplicationDescriptor();
         await manager.PopulateAsync(d, cliente, ct);
         T? Propiedad<T>(string nombre) => d.Properties.TryGetValue(nombre, out var valor) ? valor.Deserialize<T>() : default;
-        return new Aplicacion
+        return ClienteOidc.Restaurar(new DatosCliente
         {
             ClientId = d.ClientId!, Nombre = d.DisplayName ?? d.ClientId!,
             Confidencial = d.ClientType == ClientTypes.Confidential,
@@ -89,13 +89,13 @@ public class RegistroAplicaciones(IOpenIddictApplicationManager manager, IAplica
             Introspeccion = d.Permissions.Contains(Permissions.Endpoints.Introspection),
             ClientCredentials = d.Permissions.Contains(Permissions.GrantTypes.ClientCredentials),
             Consentimiento = d.ConsentType == ConsentTypes.Explicit,
-            Scopes = [.. Aplicacion.ScopesDisponibles.Where(s => d.Permissions.Contains(s == Aplicacion.AccesoSinConexion ? Permissions.GrantTypes.RefreshToken : Permissions.Prefixes.Scope + s))],
+            Scopes = [.. ClienteOidc.ScopesDisponibles.Where(s => d.Permissions.Contains(s == ClienteOidc.AccesoSinConexion ? Permissions.GrantTypes.RefreshToken : Permissions.Prefixes.Scope + s))],
             RedirectUris = [.. d.RedirectUris.Select(u => u.OriginalString)],
             PostLogoutRedirectUris = [.. d.PostLogoutRedirectUris.Select(u => u.OriginalString)],
             Audiencias = Propiedad<string[]>(PropiedadAudiencias) ?? [],
             LogoutUri = Propiedad<string>(PropiedadLogout),
             InicioUri = Propiedad<string>(PropiedadInicio),
             ExigeRol = Propiedad<bool>(PropiedadExigeRol)
-        };
+        });
     }
 }
