@@ -17,7 +17,7 @@ public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepos
         var (estado, usuario) = await credenciales.VerificarPasswordAsync(identificador, password, contexto.Ip, ct);
         // El estado de la cuenta solo se revela a quien conoce la contraseña.
         if (estado == ResultadoAcceso.Permitido) estado = usuario!.ComprobarAcceso(reloj.Ahora());
-        if (estado == ResultadoAcceso.Permitido && contexto.Cliente is { } cliente && await aplicaciones.EmpresaConAccesoAsync(usuario!, cliente, ct) is null)
+        if (estado == ResultadoAcceso.Permitido && contexto.Cliente is { } cliente && await aplicaciones.ConsultarAsync(usuario!, cliente, ct) is null)
             estado = ResultadoAcceso.AplicacionNoAsignada;
         if (estado != ResultadoAcceso.Permitido) return await RechazarAsync(estado, usuario, contexto, ct);
 

@@ -52,6 +52,23 @@ public interface IRegistroAplicaciones
     bool EsDeConfiguracion(string clientId);
 }
 
+/// <param name="Aplicacion">Su nombre, para mostrarlo.</param>
+public record Consentimiento(string ClientId, string Aplicacion, IReadOnlyList<string> Scopes, DateTimeOffset? Fecha);
+
+/// <summary>Permisos que cada usuario ha dado a cada aplicación. Los tokens quedan ligados a ellos.</summary>
+public interface IConsentimientos
+{
+    /// <summary>Id de uno vigente que cubra todos los scopes, o null.</summary>
+    Task<string?> BuscarAsync(Guid usuario, string clientId, IEnumerable<string> scopes, CancellationToken ct = default);
+    Task ConcederAsync(Guid usuario, string clientId, IEnumerable<string> scopes, CancellationToken ct = default);
+
+    /// <summary>Uno por aplicación, con todos sus scopes.</summary>
+    Task<IReadOnlyList<Consentimiento>> ListarAsync(Guid usuario, CancellationToken ct = default);
+
+    /// <summary>La aplicación deja de poder renovar sus tokens y tendrá que volver a preguntar. Devuelve false si no tenía permiso.</summary>
+    Task<bool> RetirarAsync(Guid usuario, string clientId, CancellationToken ct = default);
+}
+
 /// <summary>Entrega a una aplicación el aviso de que se ha cerrado una sesión.</summary>
 public interface INotificadorCierre
 {

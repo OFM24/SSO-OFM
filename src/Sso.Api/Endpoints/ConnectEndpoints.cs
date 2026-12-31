@@ -33,7 +33,7 @@ public static class ConnectEndpoints
         }).DisableAntiforgery();
     }
 
-    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, Consentimientos consentimientos, EmisorTokens emisor, Auditoria auditoria, TimeProvider reloj)
+    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, IConsentimientos consentimientos, EmisorTokens emisor, Auditoria auditoria, TimeProvider reloj)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
@@ -57,7 +57,7 @@ public static class ConnectEndpoints
 
         var aplicacion = (await aplicaciones.ObtenerAsync(peticion.ClientId!, http.RequestAborted))!;
         var contexto = ContextoHttp.Aplicacion(http, aplicacion.ClientId);
-        if (await acceso.EmpresaConAccesoAsync(valida.Usuario, aplicacion.ClientId, http.RequestAborted) is not { } empresa)
+        if (await acceso.ConsultarAsync(valida.Usuario, aplicacion.ClientId, http.RequestAborted) is not { } concedido)
         {
             await auditoria.RegistrarAplicacionAsync(valida.Usuario.Guid, contexto, ResultadoAcceso.AplicacionNoAsignada, http.RequestAborted);
             return Rechazar(Errors.AccessDenied, SinAcceso);
@@ -73,7 +73,7 @@ public static class ConnectEndpoints
                     : Results.Redirect("/Cuenta/Consentimiento" + QueryString.Create("returnUrl", Repetir(http, PromptValues.Consent)));
         }
         await auditoria.RegistrarAplicacionAsync(valida.Usuario.Guid, contexto, ResultadoAcceso.Permitido, http.RequestAborted);
-        return Results.SignIn(await emisor.CrearAsync(valida, empresa, aplicacion.ClientId, peticion.GetScopes(), autorizacion, http.RequestAborted), authenticationScheme: Servidor);
+        return Results.SignIn(await emisor.CrearAsync(valida.Sesion, concedido, aplicacion.ClientId, peticion.GetScopes(), autorizacion, http.RequestAborted), authenticationScheme: Servidor);
     }
 
     /// <summary>La misma petición como URL, sin el valor de 'prompt' ya atendido para no volver a pedirlo al regresar.</summary>
@@ -104,8 +104,8 @@ public static class ConnectEndpoints
         // OAuth exige ASCII en error_description. El estado de la cuenta solo llega aquí si la contraseña era correcta.
         return estado switch
         {
-            ResultadoAcceso.Permitido when await acceso.EmpresaConAccesoAsync(usuario!, peticion.ClientId!, http.RequestAborted) is { } empresa =>
-                Results.SignIn(await emisor.CrearAsync(new SesionValida(usuario!, sesion!), empresa, peticion.ClientId!, peticion.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor),
+            ResultadoAcceso.Permitido when await acceso.ConsultarAsync(usuario!, peticion.ClientId!, http.RequestAborted) is { } concedido =>
+                Results.SignIn(await emisor.CrearAsync(sesion!, concedido, peticion.ClientId!, peticion.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor),
             ResultadoAcceso.Permitido or ResultadoAcceso.AplicacionNoAsignada => Rechazar(Errors.AccessDenied, SinAcceso),
             ResultadoAcceso.PasswordNoVigente => Rechazar(AuthorizeChallenge.RedirectToWeb, "The password must be changed on the web."),
             ResultadoAcceso.MfaRequerido => Rechazar(AuthorizeChallenge.FaltaAutorizacion, "Repeat the request with the otp parameter."),
@@ -129,9 +129,9 @@ public static class ConnectEndpoints
         var valida = await sesiones.ValidarAsync(previo?.GetClaim(Claims.Subject), previo?.GetClaim(Sesion.ClaimSello), previo?.GetClaim(Sesion.ClaimSesion),
             previo?.HasScope(Scopes.OfflineAccess) == true ? SesionUsuario.VigenciaTokens : null, http.RequestAborted);
         if (valida is null) return Rechazar(Errors.InvalidGrant, "La sesión ya no es válida.");
-        return await acceso.EmpresaConAccesoAsync(valida.Usuario, peticion.ClientId!, http.RequestAborted) is not { } empresa
+        return await acceso.ConsultarAsync(valida.Usuario, peticion.ClientId!, http.RequestAborted) is not { } concedido
             ? Rechazar(Errors.InvalidGrant, SinAcceso)
-            : Results.SignIn(await emisor.CrearAsync(valida, empresa, peticion.ClientId!, previo!.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor);
+            : Results.SignIn(await emisor.CrearAsync(valida.Sesion, concedido, peticion.ClientId!, previo!.GetScopes(), null, http.RequestAborted), authenticationScheme: Servidor);
     }
 
     private static async Task<IResult> UserInfoAsync(HttpContext http)

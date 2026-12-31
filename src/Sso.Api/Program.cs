@@ -51,7 +51,7 @@ servicios.AddSingleton<ICifradorSecretos, CifradorSecretos>();
 servicios.AddSingleton<SelloAuditoria>();
 servicios.AddSingleton<ISelloAuditoria>(s => s.GetRequiredService<SelloAuditoria>());
 servicios.AddScoped<IRegistroAplicaciones, RegistroAplicaciones>();
-servicios.AddScoped<Consentimientos>();
+servicios.AddScoped<IConsentimientos, Consentimientos>();
 servicios.AddScoped<EmisorTokens>();
 servicios.AddHttpContextAccessor();
 servicios.AddScoped<Passkeys>();

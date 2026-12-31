@@ -2,16 +2,14 @@ using System.Collections.Immutable;
 using System.Security.Claims;
 using OpenIddict.Abstractions;
 using Sso.Application;
+using Sso.Application.Puertos;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
-namespace Sso.Api.Servicios;
+namespace Sso.Api.Adaptadores;
 
-public record Consentimiento(string ClientId, string Aplicacion, IReadOnlyList<string> Scopes, DateTimeOffset? Fecha);
-
-/// <summary>Permisos que cada usuario ha dado a cada aplicación. Son autorizaciones permanentes de OpenIddict, a las que quedan ligados los tokens.</summary>
-public class Consentimientos(IOpenIddictAuthorizationManager autorizaciones, IOpenIddictApplicationManager clientes, IOpenIddictTokenManager tokens)
+/// <summary>Los guarda como autorizaciones permanentes de OpenIddict.</summary>
+public class Consentimientos(IOpenIddictAuthorizationManager autorizaciones, IOpenIddictApplicationManager clientes, IOpenIddictTokenManager tokens) : IConsentimientos
 {
-    /// <summary>Id de una autorización vigente que cubra todos los scopes, o null.</summary>
     public async Task<string?> BuscarAsync(Guid usuario, string clientId, IEnumerable<string> scopes, CancellationToken ct = default)
     {
         await foreach (var autorizacion in autorizaciones.FindAsync(usuario.ToString(), await IdAsync(clientId, ct), Statuses.Valid,
@@ -40,7 +38,6 @@ public class Consentimientos(IOpenIddictAuthorizationManager autorizaciones, IOp
         return [.. lista.GroupBy(c => c.ClientId).Select(g => g.First() with { Scopes = [.. g.SelectMany(c => c.Scopes).Distinct()], Fecha = g.Max(c => c.Fecha) })];
     }
 
-    /// <summary>La aplicación deja de poder renovar sus tokens y tendrá que volver a preguntar.</summary>
     public async Task<bool> RetirarAsync(Guid usuario, string clientId, CancellationToken ct = default)
     {
         if (await IdAsync(clientId, ct) is not { } cliente) return false;

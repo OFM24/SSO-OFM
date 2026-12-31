@@ -107,15 +107,15 @@ public class AdministracionTests
     {
         var (org, acceso) = (_falsos.Organizacion, _servicios.GetRequiredService<AccesoAplicaciones>());
         Assert.Null((await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [org.Aplicaciones[0].Guid, Guid.NewGuid()], Por(_admin))).Error);
-        Assert.Equal(_sur, await acceso.EmpresaConAccesoAsync(_delSur, "api"));
-        Assert.Null(await acceso.EmpresaConAccesoAsync(_ana, "api"));
-        Assert.Null(await acceso.EmpresaConAccesoAsync(_delSur, "otra"));
+        Assert.Equal(_sur, (await acceso.ConsultarAsync(_delSur, "api"))?.Empresa);
+        Assert.Null(await acceso.ConsultarAsync(_ana, "api"));
+        Assert.Null(await acceso.ConsultarAsync(_delSur, "otra"));
 
         var asignacion = Assert.Single(org.Asignaciones);
         await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [org.Aplicaciones[0].Guid], Por(_admin));
         Assert.Same(asignacion, Assert.Single(org.Asignaciones)); // Conserva desde cuándo la tiene.
         org.Aplicaciones[0].Deshabilitar();
-        Assert.Null(await acceso.EmpresaConAccesoAsync(_delSur, "api"));
+        Assert.Null(await acceso.ConsultarAsync(_delSur, "api"));
         await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [], Por(_admin));
         Assert.Empty(org.Asignaciones);
     }

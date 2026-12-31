@@ -1,26 +1,20 @@
 using Microsoft.Extensions.Logging;
-using Sso.Application.Puertos;
 using Sso.Domain;
-using Sso.Domain.Organizacion;
 using Sso.Domain.Puertos;
 
 namespace Sso.Application;
 
-public record TokenValido(Usuario Usuario, TokenLargaDuracion Token, Empresa Empresa);
+public record TokenValido(TokenLargaDuracion Token, AccesoConcedido Acceso);
 
 /// <summary>Creación, validación y revocación de tokens de hasta 2 años.</summary>
-public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usuarios, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, VerificadorCredenciales credenciales,
+public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usuarios, AccesoAplicaciones acceso, VerificadorCredenciales credenciales,
     Alertas alertas, Auditoria auditoria, TimeProvider reloj, ILogger<TokensLargaDuracion> log)
 {
     /// <summary>Tiempo que se conservan los caducados y revocados, por si hay que investigar un incidente.</summary>
     public static readonly TimeSpan Retencion = TimeSpan.FromDays(180);
 
     /// <summary>APIs para las que puede pedirlos: las que saben validarlos y su empresa tiene asignadas.</summary>
-    public async Task<IReadOnlyList<ClienteOidc>> ApisAsync(Usuario usuario, CancellationToken ct = default)
-    {
-        var disponibles = await acceso.DisponiblesAsync(usuario, ct);
-        return [.. (await aplicaciones.ListarAsync(ct)).Where(a => a.Introspeccion && disponibles.Contains(a.ClientId))];
-    }
+    public async Task<IReadOnlyList<ClienteOidc>> ApisAsync(Usuario usuario, CancellationToken ct = default) => [.. (await acceso.PermitidasAsync(usuario, ct)).Where(a => a.Introspeccion)];
 
     public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => tokens.VigentesAsync(usuario, reloj.Ahora(), ct);
 
@@ -59,9 +53,9 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
         if (!TokenLargaDuracion.TieneFormato(valor) || await tokens.BuscarPorHashAsync(Secretos.Hash(valor), ct) is not { } token) return null;
         var ahora = reloj.Ahora();
         if (!token.EstaVigente(ahora) || await usuarios.ObtenerAsync(token.UsuarioGuid, ct) is not { PuedeUsarTokens: true } usuario
-            || await acceso.EmpresaConAccesoAsync(usuario, token.Api, ct) is not { } empresa) return null;
+            || await acceso.ConsultarAsync(usuario, token.Api, ct) is not { } concedido) return null;
         if (token.UltimoUso is null || ahora - token.UltimoUso > TimeSpan.FromMinutes(5)) await tokens.RegistrarUsoAsync(token.Guid, ahora, ct);
-        return new TokenValido(usuario, token, empresa);
+        return new TokenValido(token, concedido);
     }
 
     public async Task RevocarAsync(Guid token, Guid usuario, ContextoAcceso contexto, CancellationToken ct = default)
