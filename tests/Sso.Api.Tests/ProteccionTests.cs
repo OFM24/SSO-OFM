@@ -134,7 +134,7 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
             var nombre = await sso.RegistrarAsync();
             // Las claves previas son de instancias de desarrollo, que no las cifran.
-            await using (var limpia = sso.CrearContexto()) await limpia.DataProtectionKeys.ExecuteDeleteAsync();
+            await sso.EstrenarClavesAsync();
             using var a = Produccion();
             using var b = Produccion();
             await EsperarMargenDeVentanaAsync();
@@ -169,7 +169,11 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
             Assert.NotEqual(HttpStatusCode.TooManyRequests, estados[0]);
             Assert.Equal(HttpStatusCode.TooManyRequests, estados[^1]);
         }
-        finally { carpeta.Delete(true); }
+        finally
+        {
+            carpeta.Delete(true);
+            await sso.EstrenarClavesAsync(); // Las otras pruebas no tienen estos certificados.
+        }
     }
 
     [Fact]

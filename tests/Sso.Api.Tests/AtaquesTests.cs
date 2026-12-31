@@ -224,7 +224,7 @@ public class AtaquesTests(SsoFactory sso) : IClassFixture<SsoFactory>
         async Task<string[]> Publicadas(WebApplicationFactory<Program> app) => [.. JsonDocument.Parse(await SsoFactory.Navegador(app).GetStringAsync("/.well-known/jwks.json")).RootElement.GetProperty("keys").EnumerateArray().Select(k => k.GetProperty("kid").GetString()!)];
 
         var usuario = Guid.NewGuid();
-        await using (var limpia = sso.CrearContexto()) await limpia.DataProtectionKeys.ExecuteDeleteAsync(); // Las de desarrollo no van cifradas.
+        await sso.EstrenarClavesAsync(); // Las de desarrollo no van cifradas.
         using var antes = Con(firma1, cifrado1);
         var secreto = antes.Services.GetRequiredService<Sso.Application.Puertos.ICifradorSecretos>().Cifrar([1, 2, 3], usuario);
         await using (var db = sso.CrearContexto()) Assert.Contains("AES_256_GCM", (await db.DataProtectionKeys.SingleAsync()).Xml);

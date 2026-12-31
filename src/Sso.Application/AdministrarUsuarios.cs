@@ -12,7 +12,7 @@ public record FichaUsuario(Usuario Usuario, IReadOnlyList<Acceso> Accesos, IRead
 
 /// <summary>Acciones de un administrador sobre otra cuenta. Las que devuelven bool dan false si no existe o no está en las ramas que administra.</summary>
 public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository objetos, IEmpresaRepository empresas, IAccesoRepository accesos, Autorizador autorizador,
-    ISeguridadRepository seguridad, ITokenRepository tokens, IPasskeyRepository passkeys, IRolRepository roles, SegundoFactor mfa, Alertas alertas, Auditoria auditoria,
+    IUnidadDeTrabajo trabajo, ISeguridadRepository seguridad, ITokenRepository tokens, IPasskeyRepository passkeys, IRolRepository roles, SegundoFactor mfa, Alertas alertas, Auditoria auditoria,
     TimeProvider reloj, ILogger<AdministrarUsuarios> log)
 {
     private const string NoExiste = "El usuario no existe.";
@@ -31,14 +31,19 @@ public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository 
         EjecutarAsync("revocar-tokens", guid, admin, contexto, _ => { }, u => tokens.RevocarTodosAsync(u.Guid, ct), ct);
 
     /// <summary>Para quien pierde el móvil y los códigos de recuperación.</summary>
-    public Task<bool> RestablecerMfaAsync(Guid guid, string? admin, ContextoAcceso? contexto = null, CancellationToken ct = default) =>
-        EjecutarAsync("restablecer-mfa", guid, admin, contexto, u => u.RestablecerMfa(), async u =>
+    public async Task<bool> RestablecerMfaAsync(Guid guid, string? admin, ContextoAcceso? contexto = null, CancellationToken ct = default)
+    {
+        var hecho = await EjecutarAsync("restablecer-mfa", guid, admin, contexto, u => u.RestablecerMfa(), async u =>
         {
             await mfa.DesactivarAsync(u, ct); // Borra también los códigos de recuperación.
             await passkeys.BorrarTodasAsync(u.Guid, ct);
             await CerrarAccesosAsync(u.Guid, ct);
-            await alertas.CrearAsync(TipoAlerta.MfaModificado, u, null, "Un administrador ha restablecido el segundo factor de la cuenta y borrado sus passkeys.", ct);
         }, ct);
+        // Después de guardar y aunque quien lo pidió se haya ido: un correo no se puede deshacer.
+        if (hecho && await usuarios.ObtenerAsync(guid, CancellationToken.None) is { } usuario)
+            await alertas.CrearAsync(TipoAlerta.MfaModificado, usuario, null, "Un administrador ha restablecido el segundo factor de la cuenta y borrado sus passkeys.", CancellationToken.None);
+        return hecho;
+    }
 
     public async Task<IReadOnlyList<Usuario>> BuscarAsync(string? texto, string? admin, CancellationToken ct = default) =>
         await autorizador.DeAsync(admin, ct) is { } autoridad ? await usuarios.ListarAsync(texto, 50, autoridad.Ramas(Permiso.VerUsuarios), ct) : [];
@@ -56,24 +61,25 @@ public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository 
 
     /// <summary>Asigna el rol y los de cada aplicación. Los tokens ya emitidos lo reflejan al renovarse. Devuelve un error, o null.</summary>
     /// <param name="rolesAplicacion">Se ignora si el administrador no puede asignarlos.</param>
-    public async Task<string?> AsignarRolesAsync(Guid guid, CodigoRol codigo, IReadOnlyCollection<Guid> rolesAplicacion, string? admin, ContextoAcceso contexto, CancellationToken ct = default)
-    {
-        if (await GestionableAsync(guid, admin, ct) is not var (autoridad, usuario)) return NoExiste;
-        var rol = (await usuarios.RolesAsync(ct)).Single(r => r.Codigo == codigo);
-        if (!autoridad.PuedeAsignar(rol, usuario.Objeto)) return "No puedes asignar un rol con más permisos que el tuyo.";
-        // Así siempre queda, al menos, el administrador que hace el cambio.
-        if (rol.Guid != usuario.RolGuid && guid == autoridad.Usuario.Guid) return "No puedes cambiar tu propio rol.";
-        var detalle = $"rol: {codigo}";
-        if (autoridad.Tiene(Permiso.GestionarRoles))
+    public Task<string?> AsignarRolesAsync(Guid guid, CodigoRol codigo, IReadOnlyCollection<Guid> rolesAplicacion, string? admin, ContextoAcceso contexto, CancellationToken ct = default) =>
+        trabajo.EnTransaccionAsync<string?>(async () =>
         {
-            var elegidos = (await roles.ListarAsync(ct: ct)).Where(r => rolesAplicacion.Contains(r.Guid)).ToList();
-            await roles.EstablecerAsync(guid, [.. elegidos.Select(r => r.Guid)], ct);
-            detalle += $"; en aplicaciones: {string.Join(", ", elegidos.Select(r => $"{r.ClienteId}/{r.Nombre}"))}";
-        }
-        usuario.CambiarRol(rol);
-        await AuditarAsync(detalle, guid, admin, contexto, ct);
-        return null;
-    }
+            if (await GestionableAsync(guid, admin, ct) is not var (autoridad, usuario)) return NoExiste;
+            var rol = (await usuarios.RolesAsync(ct)).Single(r => r.Codigo == codigo);
+            if (!autoridad.PuedeAsignar(rol, usuario.Objeto)) return "No puedes asignar un rol con más permisos que el tuyo.";
+            // Así siempre queda, al menos, el administrador que hace el cambio.
+            if (rol.Guid != usuario.RolGuid && guid == autoridad.Usuario.Guid) return "No puedes cambiar tu propio rol.";
+            var detalle = $"rol: {codigo}";
+            if (autoridad.Tiene(Permiso.GestionarRoles))
+            {
+                var elegidos = (await roles.ListarAsync(ct: ct)).Where(r => rolesAplicacion.Contains(r.Guid)).ToList();
+                await roles.EstablecerAsync(guid, [.. elegidos.Select(r => r.Guid)], ct);
+                detalle += $"; en aplicaciones: {string.Join(", ", elegidos.Select(r => $"{r.ClienteId}/{r.Nombre}"))}";
+            }
+            usuario.CambiarRol(rol);
+            await AuditarAsync(detalle, guid, admin, contexto, ct);
+            return null;
+        }, ct);
 
     /// <summary>Decide a qué empresa pertenece. Devuelve un error, o null.</summary>
     public Task<string?> AsignarEmpresaAsync(Guid guid, Guid empresa, string? admin, ContextoAcceso contexto, CancellationToken ct = default) =>
@@ -129,14 +135,16 @@ public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository 
         await tokens.RevocarTodosAsync(usuario, ct);
     }
 
-    private async Task<bool> EjecutarAsync(string accion, Guid guid, string? admin, ContextoAcceso? contexto, Action<Usuario> cambio, Func<Usuario, Task>? despues, CancellationToken ct)
-    {
-        if (await GestionableAsync(guid, admin, ct) is not var (_, usuario)) return false;
-        cambio(usuario);
-        await AuditarAsync(accion, guid, admin, contexto, ct);
-        if (despues is not null) await despues(usuario);
-        return true;
-    }
+    /// <summary>El cambio, sus efectos y la auditoría se guardan juntos: una cuenta no se queda bloqueada con los tokens sin revocar.</summary>
+    private Task<bool> EjecutarAsync(string accion, Guid guid, string? admin, ContextoAcceso? contexto, Action<Usuario> cambio, Func<Usuario, Task>? efectos, CancellationToken ct) =>
+        trabajo.EnTransaccionAsync(async () =>
+        {
+            if (await GestionableAsync(guid, admin, ct) is not var (_, usuario)) return false;
+            cambio(usuario);
+            if (efectos is not null) await efectos(usuario);
+            await AuditarAsync(accion, guid, admin, contexto, ct); // Al final: bloquea la cadena, que es de todos.
+            return true;
+        }, ct);
 
     /// <summary>Guarda también los cambios pendientes.</summary>
     private async Task AuditarAsync(string accion, Guid guid, string? admin, ContextoAcceso? contexto, CancellationToken ct)
