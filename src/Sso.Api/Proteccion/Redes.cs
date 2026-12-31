@@ -15,12 +15,17 @@ public static class Redes
     /// <summary>Clave para limitar. En IPv6 se usa el /64: un solo equipo dispone de todas esas direcciones.</summary>
     public static string ClaveLimite(IPAddress? ip) => ip is null ? "desconocida" : Prefijo(Normalizar(ip), 32, 64);
 
-    public static bool Contiene(IEnumerable<IPNetwork> redes, IPAddress? ip) => ip is not null && redes.Any(r => r.Contains(Normalizar(ip)));
+    public static bool Contiene(IEnumerable<IPNetwork> redes, IPAddress? ip) =>
+        ip is not null && redes.Any(r => r.Contains(Normalizar(ip)));
 
     /// <summary>Admite direcciones sueltas ("10.0.0.5") y redes ("10.0.0.0/8").</summary>
-    public static IPNetwork Leer(string texto) => texto.Contains('/')
-        ? IPNetwork.Parse(texto)
-        : IPAddress.Parse(texto) is var ip ? new IPNetwork(ip, ip.AddressFamily == AddressFamily.InterNetwork ? 32 : 128) : default;
+    public static IPNetwork Leer(string texto)
+    {
+        if (texto.Contains('/'))
+            return IPNetwork.Parse(texto);
+        var ip = IPAddress.Parse(texto);
+        return new IPNetwork(ip, ip.AddressFamily == AddressFamily.InterNetwork ? 32 : 128);
+    }
 
     private static string Prefijo(IPAddress ip, int bitsV4, int bitsV6)
     {

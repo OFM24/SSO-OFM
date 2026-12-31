@@ -20,7 +20,8 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
                 {
                     await using var ambito = ambitos.CreateAsyncScope();
                     var borrados = await LimpiarAsync(ambito.ServiceProvider, ct);
-                    if (borrados > 0) log.LogInformation("Limpieza: {Borrados} registros borrados.", borrados);
+                    if (borrados > 0)
+                        log.LogInformation("Limpieza: {Borrados} registros borrados.", borrados);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {

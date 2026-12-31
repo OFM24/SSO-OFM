@@ -15,7 +15,11 @@ public interface IContadores
 /// <summary>Contadores de esta instancia. La memoria está acotada para que un ataque con muchas IP no la agote.</summary>
 public sealed class ContadoresLocales : IContadores, IDisposable
 {
-    private sealed class Contador { public long Valor; }
+    private sealed class Contador
+    {
+        public long Valor;
+    }
+
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 200_000 });
 
     public Task<long> IncrementarAsync(string clave, TimeSpan ventana)
@@ -23,21 +27,24 @@ public sealed class ContadoresLocales : IContadores, IDisposable
         return Task.FromResult(Interlocked.Increment(ref Obtener(Claves.De(clave, ventana), ventana * 2).Valor));
     }
 
-    public Task<long> LeerAsync(string clave, TimeSpan ventana) => Task.FromResult(
-        Math.Max(Valor(Claves.De(clave, ventana)), Valor(Claves.De(clave, ventana, 1))));
+    public Task<long> LeerAsync(string clave, TimeSpan ventana) =>
+        Task.FromResult(Math.Max(Valor(Claves.De(clave, ventana)), Valor(Claves.De(clave, ventana, 1))));
 
     private Contador Obtener(string clave, TimeSpan duracion)
     {
-        if (_cache.TryGetValue(clave, out Contador? existente)) return existente!;
+        if (_cache.TryGetValue(clave, out Contador? existente))
+            return existente!;
         // GetOrCreate no es atómico: con varias peticiones a la vez, cada una contaría en un contador distinto.
         lock (_cache)
         {
-            if (_cache.TryGetValue(clave, out existente)) return existente!;
+            if (_cache.TryGetValue(clave, out existente))
+                return existente!;
             return _cache.Set(clave, new Contador(), new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = duracion });
         }
     }
 
     private long Valor(string clave) => _cache.TryGetValue(clave, out Contador? c) ? Interlocked.Read(ref c!.Valor) : 0;
+
     public void Dispose() => _cache.Dispose();
 }
 

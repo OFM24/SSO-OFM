@@ -62,12 +62,16 @@ public sealed class ClienteOidc
     {
         if (datos.ClientId.Length is 0 or > 100 || !datos.ClientId.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
             throw new DominioException("El client_id admite hasta 100 letras sin acentos, números y los signos . - _");
-        if (datos.Nombre.Trim().Length is 0 or > 100) throw new DominioException("El nombre es obligatorio (máximo 100 caracteres).");
+        if (datos.Nombre.Trim().Length is 0 or > 100)
+            throw new DominioException("El nombre es obligatorio (máximo 100 caracteres).");
         if (!datos.Confidencial && (datos.Introspeccion || datos.ClientCredentials))
             throw new DominioException("Para validar tokens o pedirlos en su nombre, la aplicación necesita un secreto.");
-        if (datos.Scopes.Except(ScopesDisponibles).FirstOrDefault() is { } scope) throw new DominioException($"El scope '{scope}' no existe.");
-        foreach (var uri in datos.RedirectUris.Concat(datos.PostLogoutRedirectUris)) ValidarUri(uri, permitirEsquemaPropio: !datos.Confidencial);
-        foreach (var uri in new[] { datos.LogoutUri, datos.InicioUri }.OfType<string>()) ValidarUri(uri, permitirEsquemaPropio: false);
+        if (datos.Scopes.Except(ScopesDisponibles).FirstOrDefault() is { } scope)
+            throw new DominioException($"El scope '{scope}' no existe.");
+        foreach (var uri in datos.RedirectUris.Concat(datos.PostLogoutRedirectUris))
+            ValidarUri(uri, permitirEsquemaPropio: !datos.Confidencial);
+        foreach (var uri in new[] { datos.LogoutUri, datos.InicioUri }.OfType<string>())
+            ValidarUri(uri, permitirEsquemaPropio: false);
     }
 
     /// <summary>OAuth 2.1 compara las URL de vuelta carácter a carácter: no se admiten comodines.</summary>
@@ -75,10 +79,12 @@ public sealed class ClienteOidc
     {
         if (!Uri.TryCreate(texto, UriKind.Absolute, out var uri) || texto.Contains('*') || texto.Contains('#') || uri.UserInfo.Length > 0)
             throw new DominioException($"La URL '{texto}' debe ser absoluta y no puede llevar comodines, fragmento ni credenciales.");
-        var valida = uri.Scheme == Uri.UriSchemeHttps
+        var valida =
+            uri.Scheme == Uri.UriSchemeHttps
             || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)
             || (permitirEsquemaPropio && uri.Scheme.Contains('.')); // App móvil, como com.empresa.app:/vuelta (RFC 8252).
-        if (!valida) throw new DominioException($"La URL '{texto}' debe usar https. Solo se admite http en localhost.");
+        if (!valida)
+            throw new DominioException($"La URL '{texto}' debe usar https. Solo se admite http en localhost.");
     }
 }
 

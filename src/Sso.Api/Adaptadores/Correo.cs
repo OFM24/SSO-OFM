@@ -11,12 +11,15 @@ namespace Sso.Api.Adaptadores;
 /// <summary>Cola de envío: un login nunca espera al servidor de correo.</summary>
 public class ColaCorreo(IOptions<SsoOptions> opciones) : ICorreo
 {
-    private readonly Channel<Mensaje> _cola = Channel.CreateBounded<Mensaje>(new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Channel<Mensaje> _cola = Channel.CreateBounded<Mensaje>(
+        new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest }
+    );
     public ChannelReader<Mensaje> Pendientes => _cola.Reader;
 
     public void Encolar(Mensaje mensaje)
     {
-        if (opciones.Value.Smtp is not null) _cola.Writer.TryWrite(mensaje);
+        if (opciones.Value.Smtp is not null)
+            _cola.Writer.TryWrite(mensaje);
     }
 }
 
@@ -39,12 +42,17 @@ public class EnviadorCorreo(ColaCorreo cola, IOptions<SsoOptions> opciones, ILog
 
     private static async Task EnviarAsync(SmtpOptions smtp, Mensaje mensaje, CancellationToken ct)
     {
-        using var correo = new MimeMessage { Subject = mensaje.Asunto, Body = new TextPart("plain") { Text = mensaje.Texto } };
+        using var correo = new MimeMessage
+        {
+            Subject = mensaje.Asunto,
+            Body = new TextPart("plain") { Text = mensaje.Texto },
+        };
         correo.From.Add(MailboxAddress.Parse(smtp.Remitente));
         correo.To.Add(MailboxAddress.Parse(mensaje.Para));
         using var cliente = new SmtpClient { Timeout = 15_000 };
         await cliente.ConnectAsync(smtp.Host, smtp.Port, smtp.SinTls ? SecureSocketOptions.None : SecureSocketOptions.Auto, ct);
-        if (!string.IsNullOrEmpty(smtp.Usuario)) await cliente.AuthenticateAsync(smtp.Usuario, smtp.Password ?? "", ct);
+        if (!string.IsNullOrEmpty(smtp.Usuario))
+            await cliente.AuthenticateAsync(smtp.Usuario, smtp.Password ?? "", ct);
         await cliente.SendAsync(new SendRequest(correo), ct);
         await cliente.DisconnectAsync(true, ct);
     }

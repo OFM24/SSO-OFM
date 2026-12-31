@@ -15,8 +15,13 @@ public class SelloAuditoria(IDataProtectionProvider proteccion) : ISelloAuditori
     private readonly IDataProtector _protector = proteccion.CreateProtector("Sso.Auditoria.v1");
     private byte[]? _clave;
 
-    public string Sellar(string contenido) => Convert.ToHexStringLower(HMACSHA256.HashData(
-        _clave ?? throw new InvalidOperationException("La clave de auditoría no se ha cargado."), Encoding.UTF8.GetBytes(contenido)));
+    public string Sellar(string contenido) =>
+        Convert.ToHexStringLower(
+            HMACSHA256.HashData(
+                _clave ?? throw new InvalidOperationException("La clave de auditoría no se ha cargado."),
+                Encoding.UTF8.GetBytes(contenido)
+            )
+        );
 
     /// <summary>
     /// Lee la clave compartida por todas las instancias o crea la primera. Debe ejecutarse en exclusiva. Si hay una y no se puede leer, falla: poner otra
@@ -33,7 +38,10 @@ public class SelloAuditoria(IDataProtectionProvider proteccion) : ISelloAuditori
             }
             catch (Exception ex) when (ex is CryptographicException or FormatException)
             {
-                throw new InvalidOperationException("No se puede descifrar la clave de auditoría. ¿Es Sso:CertificadoCifrado el de siempre? Si lo has cambiado, añade el anterior a Sso:CertificadosCifradoAnteriores. Si se ha perdido, consulta «Auditoría» en el README.", ex);
+                throw new InvalidOperationException(
+                    "No se puede descifrar la clave de auditoría. ¿Es Sso:CertificadoCifrado el de siempre? Si lo has cambiado, añade el anterior a Sso:CertificadosCifradoAnteriores. Si se ha perdido, consulta «Auditoría» en el README.",
+                    ex
+                );
             }
         }
         _clave = RandomNumberGenerator.GetBytes(32);

@@ -13,8 +13,11 @@ public sealed class AutorizacionPermisos(Autorizador autorizador) : Authorizatio
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext contexto, RequierePermiso requisito)
     {
-        if (!Guid.TryParse(contexto.User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuario)) return; // Sin sesión.
-        if (await autorizador.DeAsync(usuario) is not { } autoridad || !autoridad.Tiene(requisito.Permiso)) return;
-        if (!autorizador.ExigeSegundoFactor(autoridad) || contexto.User.HasClaim(c => c.Type == Sesion.ClaimMfa)) contexto.Succeed(requisito);
+        if (!Guid.TryParse(contexto.User.FindFirstValue(ClaimTypes.NameIdentifier), out var usuario))
+            return; // Sin sesión.
+        if (await autorizador.DeAsync(usuario) is not { } autoridad || !autoridad.Tiene(requisito.Permiso))
+            return;
+        if (!autorizador.ExigeSegundoFactor(autoridad) || contexto.User.HasClaim(c => c.Type == Sesion.ClaimMfa))
+            contexto.Succeed(requisito);
     }
 }

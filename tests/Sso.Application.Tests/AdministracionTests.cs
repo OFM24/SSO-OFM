@@ -12,8 +12,14 @@ public class AdministracionTests
     private readonly RelojFalso _reloj = new();
     private readonly Falsos _falsos = new();
     private readonly IServiceProvider _servicios;
-    private readonly Empresa _grupo, _sur, _logistica, _este;
-    private readonly Usuario _admin, _delSur, _ana, _luis;
+    private readonly Empresa _grupo,
+        _sur,
+        _logistica,
+        _este;
+    private readonly Usuario _admin,
+        _delSur,
+        _ana,
+        _luis;
 
     public AdministracionTests()
     {
@@ -41,6 +47,7 @@ public class AdministracionTests
     private AdministrarPermisos Permisos => _servicios.GetRequiredService<AdministrarPermisos>();
     private ConsultarUsuarios Consulta => _servicios.GetRequiredService<ConsultarUsuarios>();
     private AdministrarUsuarios Usuarios => _servicios.GetRequiredService<AdministrarUsuarios>();
+
     private static Actor Por(Usuario usuario) => new(usuario.Guid, Casa);
 
     [Fact]
@@ -48,7 +55,8 @@ public class AdministracionTests
     {
         Assert.Equal(["Este", "Grupo", "Logística", "Sur"], (await Empresas.ListarAsync(_admin.Guid)).Select(e => e.RazonSocial));
         Assert.Equal(["Logística", "Sur"], (await Empresas.ListarAsync(_delSur.Guid)).Select(e => e.RazonSocial));
-        foreach (var nadie in new[] { _ana.Guid, Guid.NewGuid() }) Assert.Empty(await Empresas.ListarAsync(nadie));
+        foreach (var nadie in new[] { _ana.Guid, Guid.NewGuid() })
+            Assert.Empty(await Empresas.ListarAsync(nadie));
         Assert.Equal(["ana", "jefe"], (await Consulta.BuscarAsync(null, _delSur.Guid)).Select(u => u.NombreUsuario.Valor).Order());
         Assert.NotNull(await Consulta.FichaAsync(_ana.Guid, _delSur.Guid));
         Assert.Null(await Consulta.FichaAsync(_luis.Guid, _delSur.Guid));
@@ -66,7 +74,10 @@ public class AdministracionTests
         Assert.Contains("no existe", (await Empresas.HabilitarAsync(_grupo.Guid, false, jefe)).Error);
         Assert.Contains("no existe", (await Empresas.CrearAsync("X", null, _este.Guid, jefe)).Error);
         Assert.Contains("Elige", (await Empresas.CrearAsync("X", null, null, jefe)).Error);
-        Assert.Contains("no existe", (await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [_falsos.Organizacion.Aplicaciones[0].Guid], jefe)).Error);
+        Assert.Contains(
+            "no existe",
+            (await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [_falsos.Organizacion.Aplicaciones[0].Guid], jefe)).Error
+        );
         Assert.Equal((false, false, 4), (_luis.Blocked, _admin.Blocked, _falsos.Organizacion.Empresas.Count));
         Assert.Empty(_falsos.Organizacion.Asignaciones);
     }
@@ -77,7 +88,10 @@ public class AdministracionTests
         var (error, guid) = await Empresas.CrearAsync(" Talleres ", "b-1234567", _logistica.Guid, Por(_delSur));
         Assert.Null(error);
         var nueva = _falsos.Organizacion.Empresas.Single(e => e.Guid == guid);
-        Assert.Equal(("Talleres", "B1234567", _logistica.ObjetoGuid), (nueva.RazonSocial, nueva.IdentificadorFiscal!.Valor, nueva.Objeto.PadreGuid));
+        Assert.Equal(
+            ("Talleres", "B1234567", _logistica.ObjetoGuid),
+            (nueva.RazonSocial, nueva.IdentificadorFiscal!.Valor, nueva.Objeto.PadreGuid)
+        );
         var evento = _falsos.Eventos[^1];
         Assert.Equal((TipoEvento.AdministracionEmpresa, _delSur.Guid), (evento.Tipo, evento.ActorGuid));
         Assert.NotNull((await Empresas.CrearAsync("Otra", "B1234567", null, Por(_admin))).Error);
@@ -125,7 +139,8 @@ public class AdministracionTests
     [Fact]
     public async Task El_login_para_una_aplicacion_exige_que_su_empresa_la_tenga()
     {
-        Task<ResultadoLogin> EntrarAsync() => _servicios.GetRequiredService<IniciarSesion>().ConPasswordAsync("ana", "clave", Casa with { Cliente = "api" }, null);
+        Task<ResultadoLogin> EntrarAsync() =>
+            _servicios.GetRequiredService<IniciarSesion>().ConPasswordAsync("ana", "clave", Casa with { Cliente = "api" }, null);
         _ana.EstablecerPassword(_falsos.Hash("clave"), _reloj.Momento.UtcDateTime, TimeSpan.FromDays(1));
         Assert.Equal(ResultadoAcceso.AplicacionNoAsignada, (await EntrarAsync()).Estado);
         Assert.Empty(_falsos.Sesiones);
@@ -191,7 +206,12 @@ public class AdministracionTests
     public async Task Solo_quien_gestiona_aplicaciones_puede_verlas_y_cambiarlas()
     {
         var casos = _servicios.GetRequiredService<AdministrarAplicaciones>();
-        var servidor = new DatosCliente { ClientId = "servidor", Nombre = "Servidor", Confidencial = true };
+        var servidor = new DatosCliente
+        {
+            ClientId = "servidor",
+            Nombre = "Servidor",
+            Confidencial = true,
+        };
         Assert.Null((await casos.GuardarAsync(servidor, nueva: true, Por(_admin))).Error);
         _falsos.Eventos.Clear();
         foreach (var nadie in new[] { Por(_delSur), Por(_ana), new Actor(Guid.NewGuid(), Casa) })
@@ -223,8 +243,16 @@ public class AdministracionTests
     [Fact]
     public async Task Avisar_del_cierre_de_sesion_exige_un_emisor_tambien_en_la_configuracion()
     {
-        var datos = new DatosCliente { ClientId = "crm", Nombre = "CRM", LogoutUri = "https://crm.example.com/logout" };
-        var (panel, configuracion) = (_servicios.GetRequiredService<AdministrarAplicaciones>(), _servicios.GetRequiredService<AplicacionesDeConfiguracion>());
+        var datos = new DatosCliente
+        {
+            ClientId = "crm",
+            Nombre = "CRM",
+            LogoutUri = "https://crm.example.com/logout",
+        };
+        var (panel, configuracion) = (
+            _servicios.GetRequiredService<AdministrarAplicaciones>(),
+            _servicios.GetRequiredService<AplicacionesDeConfiguracion>()
+        );
         Assert.Contains("Sso:Issuer", (await panel.GuardarAsync(datos, nueva: true, Por(_admin))).Error);
         await Assert.ThrowsAsync<DominioException>(() => configuracion.GuardarAsync(datos, null, []));
         _falsos.Disponible = true;
@@ -236,7 +264,8 @@ public class AdministracionTests
     public async Task Este_SSO_se_registra_una_sola_vez()
     {
         var caso = _servicios.GetRequiredService<RegistrarSsoPropio>();
-        for (var i = 0; i < 2; i++) await caso.EjecutarAsync("https://sso.example.com/");
+        for (var i = 0; i < 2; i++)
+            await caso.EjecutarAsync("https://sso.example.com/");
         Assert.Null(Assert.Single(_falsos.Organizacion.Proveedores).Objeto.PadreGuid);
     }
 }

@@ -4,8 +4,16 @@ using Sso.Domain.Puertos;
 namespace Sso.Application;
 
 /// <summary>Cambios de un administrador en el estado de otra cuenta. Dan false si no existe o no está en las ramas que administra.</summary>
-public class AdministrarUsuarios(UsuariosGestionables gestionables, IUnidadDeTrabajo trabajo, ISeguridadRepository seguridad, ITokenRepository tokens, IPasskeyRepository passkeys,
-    SegundoFactor mfa, Alertas alertas, TimeProvider reloj)
+public class AdministrarUsuarios(
+    UsuariosGestionables gestionables,
+    IUnidadDeTrabajo trabajo,
+    ISeguridadRepository seguridad,
+    ITokenRepository tokens,
+    IPasskeyRepository passkeys,
+    SegundoFactor mfa,
+    Alertas alertas,
+    TimeProvider reloj
+)
 {
     public Task<bool> VerificarAsync(Guid guid, Actor actor, CancellationToken ct = default) =>
         EjecutarAsync("verificar", guid, actor, u => u.Verificar(), null, ct);
@@ -24,15 +32,29 @@ public class AdministrarUsuarios(UsuariosGestionables gestionables, IUnidadDeTra
     public async Task<bool> RestablecerMfaAsync(Guid guid, Actor actor, CancellationToken ct = default)
     {
         Usuario? restablecido = null;
-        var hecho = await EjecutarAsync("restablecer-mfa", guid, actor, u => u.RestablecerMfa(), async u =>
-        {
-            await mfa.DesactivarAsync(u, ct); // Borra también los códigos de recuperación.
-            await passkeys.BorrarTodasAsync(u.Guid, ct);
-            await CerrarAccesosAsync(u.Guid, ct);
-            restablecido = u;
-        }, ct);
+        var hecho = await EjecutarAsync(
+            "restablecer-mfa",
+            guid,
+            actor,
+            u => u.RestablecerMfa(),
+            async u =>
+            {
+                await mfa.DesactivarAsync(u, ct); // Borra también los códigos de recuperación.
+                await passkeys.BorrarTodasAsync(u.Guid, ct);
+                await CerrarAccesosAsync(u.Guid, ct);
+                restablecido = u;
+            },
+            ct
+        );
         // Después de guardar y aunque quien lo pidió se haya ido: un correo no se puede deshacer.
-        if (hecho) await alertas.CrearAsync(TipoAlerta.MfaModificado, restablecido, null, "Un administrador ha restablecido el segundo factor de la cuenta y borrado sus passkeys.", CancellationToken.None);
+        if (hecho)
+            await alertas.CrearAsync(
+                TipoAlerta.MfaModificado,
+                restablecido,
+                null,
+                "Un administrador ha restablecido el segundo factor de la cuenta y borrado sus passkeys.",
+                CancellationToken.None
+            );
         return hecho;
     }
 
@@ -44,13 +66,25 @@ public class AdministrarUsuarios(UsuariosGestionables gestionables, IUnidadDeTra
     }
 
     /// <summary>El cambio, sus efectos y la auditoría se guardan juntos: una cuenta no se queda bloqueada con los tokens sin revocar.</summary>
-    private Task<bool> EjecutarAsync(string accion, Guid guid, Actor actor, Action<Usuario> cambio, Func<Usuario, Task>? efectos, CancellationToken ct) =>
-        trabajo.EnTransaccionAsync(async () =>
-        {
-            if (await gestionables.BuscarAsync(guid, actor.Guid, ct) is not var (_, usuario)) return false;
-            cambio(usuario);
-            if (efectos is not null) await efectos(usuario);
-            await gestionables.AuditarAsync(accion, guid, actor, ct); // Al final: bloquea la cadena, que es de todos.
-            return true;
-        }, ct);
+    private Task<bool> EjecutarAsync(
+        string accion,
+        Guid guid,
+        Actor actor,
+        Action<Usuario> cambio,
+        Func<Usuario, Task>? efectos,
+        CancellationToken ct
+    ) =>
+        trabajo.EnTransaccionAsync(
+            async () =>
+            {
+                if (await gestionables.BuscarAsync(guid, actor.Guid, ct) is not var (_, usuario))
+                    return false;
+                cambio(usuario);
+                if (efectos is not null)
+                    await efectos(usuario);
+                await gestionables.AuditarAsync(accion, guid, actor, ct); // Al final: bloquea la cadena, que es de todos.
+                return true;
+            },
+            ct
+        );
 }

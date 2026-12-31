@@ -252,6 +252,10 @@ El `Dockerfile` descarga ArtifacrSQL-OFM y AppConfig-OFM en el commit que tiene 
 
 Iniciar sesión con otro SSO (el modelo ya guarda sus identidades y tokens), emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera en `/Cuenta/ApiSecret`, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta: por eso el menú no enlaza esa página).
 
+## Formato
+
+CSharpier, a 140 columnas: `dotnet tool restore` y `dotnet csharpier format src tests` (`check` para comprobarlo).
+
 ## Tests
 
 `dotnet test tests/Sso.Application.Tests` no necesita nada más. El resto usa Docker. Para usar otro servidor, define `SSO_TEST_MYSQL` con una cadena de conexión sin base de datos; cada clase de tests crea la suya y la borra al terminar.

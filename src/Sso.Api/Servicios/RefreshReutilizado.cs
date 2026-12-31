@@ -13,18 +13,34 @@ namespace Sso.Api.Servicios;
 /// </summary>
 public sealed class RefreshReutilizado(IOpenIddictTokenManager tokens, Sesiones sesiones) : IOpenIddictServerHandler<ValidateTokenContext>
 {
-    public static void Registrar(OpenIddictServerBuilder servidor) => servidor.AddEventHandler<ValidateTokenContext>(h => h
-        .UseScopedHandler<RefreshReutilizado>()
-        .SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 500));
+    public static void Registrar(OpenIddictServerBuilder servidor) =>
+        servidor.AddEventHandler<ValidateTokenContext>(h =>
+            h.UseScopedHandler<RefreshReutilizado>().SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 500)
+        );
 
     public async ValueTask HandleAsync(ValidateTokenContext contexto)
     {
-        if (contexto.EndpointType != OpenIddictServerEndpointType.Token || contexto.TokenId is null
-            || contexto.Principal is not { } principal || !(principal.HasTokenType(TokenTypeIdentifiers.RefreshToken) || principal.HasTokenType(TokenTypeIdentifiers.Private.AuthorizationCode))) return;
-        if (await tokens.FindByIdAsync(contexto.TokenId, contexto.CancellationToken) is not { } entrada
-            || !await tokens.HasStatusAsync(entrada, Statuses.Redeemed, contexto.CancellationToken)) return;
+        if (
+            contexto.EndpointType != OpenIddictServerEndpointType.Token
+            || contexto.TokenId is null
+            || contexto.Principal is not { } principal
+            || !(
+                principal.HasTokenType(TokenTypeIdentifiers.RefreshToken)
+                || principal.HasTokenType(TokenTypeIdentifiers.Private.AuthorizationCode)
+            )
+        )
+            return;
+        if (
+            await tokens.FindByIdAsync(contexto.TokenId, contexto.CancellationToken) is not { } entrada
+            || !await tokens.HasStatusAsync(entrada, Statuses.Redeemed, contexto.CancellationToken)
+        )
+            return;
         var http = contexto.Transaction.GetHttpRequest()!.HttpContext;
-        await sesiones.CerrarPorReutilizacionAsync(principal.GetClaim(Claims.Subject), principal.GetClaim(Sesion.ClaimSesion),
-            ContextoHttp.Aplicacion(http, contexto.Request?.ClientId ?? ""), contexto.CancellationToken);
+        await sesiones.CerrarPorReutilizacionAsync(
+            principal.GetClaim(Claims.Subject),
+            principal.GetClaim(Sesion.ClaimSesion),
+            ContextoHttp.Aplicacion(http, contexto.Request?.ClientId ?? ""),
+            contexto.CancellationToken
+        );
     }
 }

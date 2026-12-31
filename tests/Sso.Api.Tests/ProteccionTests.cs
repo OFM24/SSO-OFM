@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Sso.Domain;
 using Garnet;
 using Garnet.server;
 using Microsoft.AspNetCore.Hosting;
@@ -17,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Trace;
 using Sso.Api.Proteccion;
+using Sso.Domain;
 
 namespace Sso.Api.Tests;
 
@@ -31,15 +31,25 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
     private static GarnetServer IniciarRedis(int puerto)
     {
-        var servidor = new GarnetServer(new GarnetServerOptions { EndPoints = [new IPEndPoint(IPAddress.Loopback, puerto)], MemorySize = "32m", PageSize = "1m", QuietMode = true });
+        var servidor = new GarnetServer(
+            new GarnetServerOptions
+            {
+                EndPoints = [new IPEndPoint(IPAddress.Loopback, puerto)],
+                MemorySize = "32m",
+                PageSize = "1m",
+                QuietMode = true,
+            }
+        );
         servidor.Start();
         return servidor;
     }
 
-    private WebApplicationFactory<Program> Instancia(params (string Clave, string Valor)[] ajustes) => sso.WithWebHostBuilder(b =>
-    {
-        foreach (var (clave, valor) in ajustes) b.UseSetting(clave, valor);
-    });
+    private WebApplicationFactory<Program> Instancia(params (string Clave, string Valor)[] ajustes) =>
+        sso.WithWebHostBuilder(b =>
+        {
+            foreach (var (clave, valor) in ajustes)
+                b.UseSetting(clave, valor);
+        });
 
     private static async Task<HttpStatusCode> FallarAsync(HttpClient web) => (await web.PostAsync("/Cuenta/Login", null)).StatusCode;
 
@@ -50,7 +60,9 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         async Task<int> LimitadasAsync(params string[] ips)
         {
             var n = 0;
-            foreach (var ip in ips) if (await FallarAsync(SsoFactory.Navegador(app, ip)) == HttpStatusCode.TooManyRequests) n++;
+            foreach (var ip in ips)
+                if (await FallarAsync(SsoFactory.Navegador(app, ip)) == HttpStatusCode.TooManyRequests)
+                    n++;
             return n;
         }
         await EsperarMargenDeVentanaAsync();
@@ -71,7 +83,10 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var respuesta = await web.PostAsync("/connect/token", null);
         Assert.Equal(HttpStatusCode.TooManyRequests, respuesta.StatusCode);
         Assert.InRange(respuesta.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 60);
-        Assert.Equal("temporarily_unavailable", (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        Assert.Equal(
+            "temporarily_unavailable",
+            (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()
+        );
     }
 
     [Fact]
@@ -80,7 +95,8 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         using var app = Instancia(("Sso:UmbralAtaquePorMinuto", "6"), ("Sso:PeticionesPorMinuto", "8"));
         await EsperarMargenDeVentanaAsync();
         // Cada intento llega desde una IP distinta: el límite por IP, solo, no lo detectaría.
-        for (var i = 1; i <= 8; i++) await SsoFactory.Navegador(app, $"198.51.100.{i}").LoginAsync("no-existe", "incorrecta");
+        for (var i = 1; i <= 8; i++)
+            await SsoFactory.Navegador(app, $"198.51.100.{i}").LoginAsync("no-existe", "incorrecta");
         var web = SsoFactory.Navegador(app, "198.51.100.200");
         Assert.NotEqual(HttpStatusCode.TooManyRequests, await FallarAsync(web));
         Assert.NotEqual(HttpStatusCode.TooManyRequests, await FallarAsync(web));
@@ -126,11 +142,19 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
                 File.WriteAllBytes(ruta, cert.Export(X509ContentType.Pfx));
                 return ruta;
             }
-            var (firma, cifrado) = (Certificado("firma", X509KeyUsageFlags.DigitalSignature), Certificado("cifrado", X509KeyUsageFlags.KeyEncipherment));
-            WebApplicationFactory<Program> Produccion() => sso.WithWebHostBuilder(b => b.UseEnvironment("Production")
-                .UseSetting("Sso:CertificadoFirma:Path", firma).UseSetting("Sso:CertificadoCifrado:Pfx", Convert.ToBase64String(File.ReadAllBytes(cifrado)))
-                .UseSetting("ConnectionStrings:Redis", $"127.0.0.1:{puerto}").UseSetting("Sso:PeticionesPorMinuto", "6")
-                .UseSetting("Sso:Issuer", "https://sso.example.com/"));
+            var (firma, cifrado) = (
+                Certificado("firma", X509KeyUsageFlags.DigitalSignature),
+                Certificado("cifrado", X509KeyUsageFlags.KeyEncipherment)
+            );
+            WebApplicationFactory<Program> Produccion() =>
+                sso.WithWebHostBuilder(b =>
+                    b.UseEnvironment("Production")
+                        .UseSetting("Sso:CertificadoFirma:Path", firma)
+                        .UseSetting("Sso:CertificadoCifrado:Pfx", Convert.ToBase64String(File.ReadAllBytes(cifrado)))
+                        .UseSetting("ConnectionStrings:Redis", $"127.0.0.1:{puerto}")
+                        .UseSetting("Sso:PeticionesPorMinuto", "6")
+                        .UseSetting("Sso:Issuer", "https://sso.example.com/")
+                );
 
             var nombre = await sso.RegistrarAsync();
             // Las claves previas son de instancias de desarrollo, que no las cifran.
@@ -148,24 +172,60 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
             // Un token emitido por A se valida en B.
             async Task<JsonElement> PostAsync(WebApplicationFactory<Program> app, string ruta, Dictionary<string, string> campos) =>
-                await (await SsoFactory.Navegador(app).PostAsync((app == b ? "https://interna" : "https://localhost") + ruta, new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
-            var token = (await PostAsync(a, "/connect/token", new() { ["grant_type"] = "client_credentials", ["client_id"] = "servicio", ["client_secret"] = "secreto-de-prueba" }))
-                .GetProperty("access_token").GetString()!;
-            Assert.True((await PostAsync(b, "/connect/introspect", new() { ["client_id"] = "api", ["client_secret"] = "secreto-api", ["token"] = token })).GetProperty("active").GetBoolean());
+                await (
+                    await SsoFactory
+                        .Navegador(app)
+                        .PostAsync((app == b ? "https://interna" : "https://localhost") + ruta, new FormUrlEncodedContent(campos))
+                ).Content.ReadFromJsonAsync<JsonElement>();
+            var token = (
+                await PostAsync(
+                    a,
+                    "/connect/token",
+                    new()
+                    {
+                        ["grant_type"] = "client_credentials",
+                        ["client_id"] = "servicio",
+                        ["client_secret"] = "secreto-de-prueba",
+                    }
+                )
+            )
+                .GetProperty("access_token")
+                .GetString()!;
+            Assert.True(
+                (
+                    await PostAsync(
+                        b,
+                        "/connect/introspect",
+                        new()
+                        {
+                            ["client_id"] = "api",
+                            ["client_secret"] = "secreto-api",
+                            ["token"] = token,
+                        }
+                    )
+                )
+                    .GetProperty("active")
+                    .GetBoolean()
+            );
 
             // Las claves compartidas están cifradas en la base de datos.
             await using (var db = sso.CrearContexto())
                 Assert.All(await db.DataProtectionKeys.Select(k => k.Xml!).ToListAsync(), x => Assert.Contains("EncryptedData", x));
 
             // Seis peticiones repartidas agotan el límite común.
-            for (var i = 0; i < 6; i++) Assert.NotEqual(HttpStatusCode.TooManyRequests, await FallarAsync(SsoFactory.Navegador(i % 2 == 0 ? a : b, "203.0.113.41")));
+            for (var i = 0; i < 6; i++)
+                Assert.NotEqual(
+                    HttpStatusCode.TooManyRequests,
+                    await FallarAsync(SsoFactory.Navegador(i % 2 == 0 ? a : b, "203.0.113.41"))
+                );
             Assert.Equal(HttpStatusCode.TooManyRequests, await FallarAsync(SsoFactory.Navegador(a, "203.0.113.41")));
             Assert.Equal(HttpStatusCode.TooManyRequests, await FallarAsync(SsoFactory.Navegador(b, "203.0.113.41")));
 
             // Sin Redis el servicio sigue, y cada instancia limita por su cuenta.
             redis.Dispose();
             var estados = new List<HttpStatusCode>();
-            for (var i = 0; i < 8; i++) estados.Add(await FallarAsync(SsoFactory.Navegador(a, "203.0.113.42")));
+            for (var i = 0; i < 8; i++)
+                estados.Add(await FallarAsync(SsoFactory.Navegador(a, "203.0.113.42")));
             Assert.NotEqual(HttpStatusCode.TooManyRequests, estados[0]);
             Assert.Equal(HttpStatusCode.TooManyRequests, estados[^1]);
         }
@@ -181,19 +241,30 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         List<Activity> trazas = [];
         List<LogRecord> logs = [];
-        using var app = sso.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-        {
-            s.ConfigureOpenTelemetryTracerProvider(t => t.AddInMemoryExporter(trazas));
-            s.ConfigureOpenTelemetryLoggerProvider(l => l.AddInMemoryExporter(logs));
-        }));
+        using var app = sso.WithWebHostBuilder(b =>
+            b.ConfigureTestServices(s =>
+            {
+                s.ConfigureOpenTelemetryTracerProvider(t => t.AddInMemoryExporter(trazas));
+                s.ConfigureOpenTelemetryLoggerProvider(l => l.AddInMemoryExporter(logs));
+            })
+        );
         var nombre = await sso.RegistrarAsync();
         var web = SsoFactory.Navegador(app);
         await web.LoginAsync(nombre, SsoFactory.Password, "/Cuenta/Login?ReturnUrl=%2F%3Fcode%3Dvalor-secreto");
-        await web.PostAsync("/connect/authorize-challenge", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["client_id"] = "app", ["username"] = nombre, ["password"] = SsoFactory.Password, ["otp"] = "otp-secreto",
-            ["code_challenge"] = "reto-de-prueba-con-longitud-suficiente-0123456789", ["code_challenge_method"] = "S256"
-        }));
+        await web.PostAsync(
+            "/connect/authorize-challenge",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["client_id"] = "app",
+                    ["username"] = nombre,
+                    ["password"] = SsoFactory.Password,
+                    ["otp"] = "otp-secreto",
+                    ["code_challenge"] = "reto-de-prueba-con-longitud-suficiente-0123456789",
+                    ["code_challenge_method"] = "S256",
+                }
+            )
+        );
         app.Dispose(); // Vacía los exportadores y deja de añadir a las listas.
 
         // Las trazas son de todo el proceso, incluidos otros tests en paralelo; los logs, solo de esta aplicación.
@@ -203,9 +274,12 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Contains(trazas, t => t.Source.Name == "MySqlConnector" && t.TraceId == login.TraceId);
 
         var todo = new StringBuilder();
-        foreach (var t in trazas.ToArray()) todo.AppendLine(t.DisplayName + string.Join('|', t.TagObjects.Select(x => $"{x.Key}={x.Value}")));
-        foreach (var l in logs.ToArray()) todo.AppendLine(l.FormattedMessage + string.Join('|', l.Attributes?.Select(x => $"{x.Key}={x.Value}") ?? []));
-        foreach (var secreto in new[] { SsoFactory.Password, "otp-secreto", "valor-secreto" }) Assert.DoesNotContain(secreto, todo.ToString());
+        foreach (var t in trazas.ToArray())
+            todo.AppendLine(t.DisplayName + string.Join('|', t.TagObjects.Select(x => $"{x.Key}={x.Value}")));
+        foreach (var l in logs.ToArray())
+            todo.AppendLine(l.FormattedMessage + string.Join('|', l.Attributes?.Select(x => $"{x.Key}={x.Value}") ?? []));
+        foreach (var secreto in new[] { SsoFactory.Password, "otp-secreto", "valor-secreto" })
+            Assert.DoesNotContain(secreto, todo.ToString());
     }
 
     [Fact]
@@ -214,10 +288,15 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         using var smtp = new TcpListener(IPAddress.Loopback, 0);
         smtp.Start();
         var recibido = RecibirCorreoAsync(smtp);
-        using var app = Instancia(("Sso:Smtp:Host", "127.0.0.1"), ("Sso:Smtp:Port", ((IPEndPoint)smtp.LocalEndpoint).Port.ToString()),
-            ("Sso:Smtp:Remitente", "sso@example.com"), ("Sso:Smtp:SinTls", "true"));
+        using var app = Instancia(
+            ("Sso:Smtp:Host", "127.0.0.1"),
+            ("Sso:Smtp:Port", ((IPEndPoint)smtp.LocalEndpoint).Port.ToString()),
+            ("Sso:Smtp:Remitente", "sso@example.com"),
+            ("Sso:Smtp:SinTls", "true")
+        );
         var nombre = await sso.RegistrarAsync();
-        for (var i = 0; i < 5; i++) await SsoFactory.Navegador(app).LoginAsync(nombre, "incorrecta");
+        for (var i = 0; i < 5; i++)
+            await SsoFactory.Navegador(app).LoginAsync(nombre, "incorrecta");
         var correo = await recibido.WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Contains($"RCPT TO:<{nombre}@example.com>", correo);
         Assert.Contains("Aviso de seguridad", correo);
@@ -234,11 +313,15 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         while (await lector.ReadLineAsync() is { } linea)
         {
             todo.AppendLine(linea);
-            if (datos && linea != ".") continue;
-            if (datos || !linea.StartsWith("DATA")) await escritor.WriteLineAsync(linea.StartsWith("QUIT") ? "221 adios" : "250 ok");
-            else await escritor.WriteLineAsync("354 adelante");
+            if (datos && linea != ".")
+                continue;
+            if (datos || !linea.StartsWith("DATA"))
+                await escritor.WriteLineAsync(linea.StartsWith("QUIT") ? "221 adios" : "250 ok");
+            else
+                await escritor.WriteLineAsync("354 adelante");
             datos = !datos && linea.StartsWith("DATA");
-            if (linea.StartsWith("QUIT")) break;
+            if (linea.StartsWith("QUIT"))
+                break;
         }
         return todo.ToString();
     }
@@ -257,6 +340,7 @@ public class ProteccionTests(SsoFactory sso) : IClassFixture<SsoFactory>
     private static async Task EsperarMargenDeVentanaAsync()
     {
         var segundo = DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 60;
-        if (segundo > 45) await Task.Delay(TimeSpan.FromSeconds(60.2 - segundo));
+        if (segundo > 45)
+            await Task.Delay(TimeSpan.FromSeconds(60.2 - segundo));
     }
 }

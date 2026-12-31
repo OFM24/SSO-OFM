@@ -17,13 +17,16 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
 {
     private const string Verificador = "verificador-pkce-de-prueba-con-longitud-suficiente-0123456789";
 
-    private static Dictionary<string, string> Peticion(string usuario, string password = SsoFactory.Password, string cliente = "app") => new()
-    {
-        ["client_id"] = cliente, ["username"] = usuario, ["password"] = password,
-        ["scope"] = "openid profile email roles offline_access",
-        ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador))),
-        ["code_challenge_method"] = "S256"
-    };
+    private static Dictionary<string, string> Peticion(string usuario, string password = SsoFactory.Password, string cliente = "app") =>
+        new()
+        {
+            ["client_id"] = cliente,
+            ["username"] = usuario,
+            ["password"] = password,
+            ["scope"] = "openid profile email roles offline_access",
+            ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador))),
+            ["code_challenge_method"] = "S256",
+        };
 
     private async Task<(HttpStatusCode Estado, JsonElement Json)> PostAsync(string ruta, Dictionary<string, string> campos)
     {
@@ -33,12 +36,24 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
         return (respuesta.StatusCode, texto.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(texto));
     }
 
-    private Task<(HttpStatusCode Estado, JsonElement Json)> AutorizarAsync(Dictionary<string, string> campos) => PostAsync("/connect/authorize-challenge", campos);
+    private Task<(HttpStatusCode Estado, JsonElement Json)> AutorizarAsync(Dictionary<string, string> campos) =>
+        PostAsync("/connect/authorize-challenge", campos);
 
-    private Task<(HttpStatusCode Estado, JsonElement Json)> CanjearAsync(string codigo, string verificador = Verificador, string cliente = "app") => PostAsync("/connect/token", new()
-    {
-        ["grant_type"] = "authorization_code", ["client_id"] = cliente, ["code"] = codigo, ["code_verifier"] = verificador
-    });
+    private Task<(HttpStatusCode Estado, JsonElement Json)> CanjearAsync(
+        string codigo,
+        string verificador = Verificador,
+        string cliente = "app"
+    ) =>
+        PostAsync(
+            "/connect/token",
+            new()
+            {
+                ["grant_type"] = "authorization_code",
+                ["client_id"] = cliente,
+                ["code"] = codigo,
+                ["code_verifier"] = verificador,
+            }
+        );
 
     private async Task<JsonElement> TokensAsync(string nombre)
     {
@@ -48,8 +63,20 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
         return tokens;
     }
 
-    private Task<(HttpStatusCode Estado, JsonElement Json)> IntrospeccionarAsync(string token, string cliente = "api", string secreto = "secreto-api") =>
-        PostAsync("/connect/introspect", new() { ["client_id"] = cliente, ["client_secret"] = secreto, ["token"] = token });
+    private Task<(HttpStatusCode Estado, JsonElement Json)> IntrospeccionarAsync(
+        string token,
+        string cliente = "api",
+        string secreto = "secreto-api"
+    ) =>
+        PostAsync(
+            "/connect/introspect",
+            new()
+            {
+                ["client_id"] = cliente,
+                ["client_secret"] = secreto,
+                ["token"] = token,
+            }
+        );
 
     private async Task AssertInactivoAsync(string token)
     {
@@ -60,6 +87,7 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
     }
 
     private static string Acceso(JsonElement tokens) => tokens.GetProperty("access_token").GetString()!;
+
     private static JsonElement Carga(string jwt) => JsonSerializer.Deserialize<JsonElement>(Base64Url.DecodeFromChars(jwt.Split('.')[1]));
 
     [Fact]
@@ -74,7 +102,8 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.False(carga.TryGetProperty("sso_sello", out _));
 
         await using var db = sso.CrearContexto();
-        var fila = await db.Set<OpenIddictEntityFrameworkCoreToken>().SingleAsync(t => t.Subject == usuario.Guid.ToString() && t.Type == TokenTypeIdentifiers.AccessToken);
+        var fila = await db.Set<OpenIddictEntityFrameworkCoreToken>()
+            .SingleAsync(t => t.Subject == usuario.Guid.ToString() && t.Type == TokenTypeIdentifiers.AccessToken);
         Assert.Equal("valid", fila.Status);
         Assert.Null(fila.Payload); // El JWT no se guarda, solo su registro.
         Assert.InRange(fila.ExpirationDate!.Value, DateTime.UtcNow.AddMinutes(13), DateTime.UtcNow.AddMinutes(16));
@@ -104,9 +133,13 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task Cuentas_no_validas_no_obtienen_codigo(string caso, string error)
     {
         var nombre = await sso.RegistrarAsync(verificado: caso != "sin verificar");
-        if (caso == "bloqueado") await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
-        if (caso == "caducada") await sso.ModificarAsync(nombre, s => s
-            .SetProperty(u => u.PasswordInicio, DateTime.UtcNow.AddDays(-2)).SetProperty(u => u.PasswordFin, DateTime.UtcNow.AddDays(-1)));
+        if (caso == "bloqueado")
+            await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
+        if (caso == "caducada")
+            await sso.ModificarAsync(nombre, s =>
+                s.SetProperty(u => u.PasswordInicio, DateTime.UtcNow.AddDays(-2))
+                    .SetProperty(u => u.PasswordFin, DateTime.UtcNow.AddDays(-1))
+            );
         var (estado, json) = await AutorizarAsync(Peticion(nombre));
         Assert.Equal((HttpStatusCode.BadRequest, error), (estado, json.GetProperty("error").GetString()));
     }
@@ -142,7 +175,8 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var campos = Peticion("alguien");
         campos.Remove(falta);
-        if (falta == "code_challenge") campos.Remove("code_challenge_method");
+        if (falta == "code_challenge")
+            campos.Remove("code_challenge_method");
         Assert.Equal("invalid_request", (await AutorizarAsync(campos)).Json.GetProperty("error").GetString());
     }
 
@@ -189,19 +223,40 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task Token_caducado_no_esta_activo()
     {
         var nombre = await sso.RegistrarAsync();
-        using var corta = sso.WithWebHostBuilder(b => b.ConfigureServices(s =>
-            s.Configure<OpenIddict.Server.OpenIddictServerOptions>(o => o.AccessTokenLifetime = TimeSpan.FromSeconds(1))));
+        using var corta = sso.WithWebHostBuilder(b =>
+            b.ConfigureServices(s =>
+                s.Configure<OpenIddict.Server.OpenIddictServerOptions>(o => o.AccessTokenLifetime = TimeSpan.FromSeconds(1))
+            )
+        );
         var web = corta.CreateClient(new() { BaseAddress = new("https://localhost") });
         async Task<JsonElement> EnviarAsync(string ruta, Dictionary<string, string> campos) =>
             await (await web.PostAsync(ruta, new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
-        async Task<bool> ActivoAsync(string token) => (await EnviarAsync("/connect/introspect",
-            new() { ["client_id"] = "api", ["client_secret"] = "secreto-api", ["token"] = token })).GetProperty("active").GetBoolean();
+        async Task<bool> ActivoAsync(string token) =>
+            (
+                await EnviarAsync(
+                    "/connect/introspect",
+                    new()
+                    {
+                        ["client_id"] = "api",
+                        ["client_secret"] = "secreto-api",
+                        ["token"] = token,
+                    }
+                )
+            )
+                .GetProperty("active")
+                .GetBoolean();
 
         var codigo = (await EnviarAsync("/connect/authorize-challenge", Peticion(nombre))).GetProperty("authorization_code").GetString()!;
-        var tokens = await EnviarAsync("/connect/token", new()
-        {
-            ["grant_type"] = "authorization_code", ["client_id"] = "app", ["code"] = codigo, ["code_verifier"] = Verificador
-        });
+        var tokens = await EnviarAsync(
+            "/connect/token",
+            new()
+            {
+                ["grant_type"] = "authorization_code",
+                ["client_id"] = "app",
+                ["code"] = codigo,
+                ["code_verifier"] = Verificador,
+            }
+        );
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.False(await ActivoAsync(Acceso(tokens)));
     }
@@ -214,11 +269,19 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var nombre = await sso.RegistrarAsync();
         var tokens = await TokensAsync(nombre);
         Assert.True((await IntrospeccionarAsync(Acceso(tokens))).Json.GetProperty("active").GetBoolean());
-        if (caso == "bloqueo") await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
-        else await sso.Navegador().EnviarAsync("/Cuenta/CambiarPassword", new()
-        {
-            ["Identificador"] = nombre, ["Actual"] = SsoFactory.Password, ["Nueva"] = "otra-clave-bien-larga"
-        });
+        if (caso == "bloqueo")
+            await sso.ModificarAsync(nombre, s => s.SetProperty(u => u.Blocked, true));
+        else
+            await sso.Navegador()
+                .EnviarAsync(
+                    "/Cuenta/CambiarPassword",
+                    new()
+                    {
+                        ["Identificador"] = nombre,
+                        ["Actual"] = SsoFactory.Password,
+                        ["Nueva"] = "otra-clave-bien-larga",
+                    }
+                );
         await AssertInactivoAsync(Acceso(tokens));
     }
 
@@ -227,7 +290,15 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var tokens = await TokensAsync(await sso.RegistrarAsync());
         var anterior = tokens.GetProperty("refresh_token").GetString()!;
-        var (estado, nuevos) = await PostAsync("/connect/token", new() { ["grant_type"] = "refresh_token", ["client_id"] = "app", ["refresh_token"] = anterior });
+        var (estado, nuevos) = await PostAsync(
+            "/connect/token",
+            new()
+            {
+                ["grant_type"] = "refresh_token",
+                ["client_id"] = "app",
+                ["refresh_token"] = anterior,
+            }
+        );
         Assert.Equal(HttpStatusCode.OK, estado);
         Assert.NotEqual(anterior, nuevos.GetProperty("refresh_token").GetString());
         Assert.Equal("api", Carga(Acceso(nuevos)).GetProperty("aud").GetString());
@@ -243,8 +314,12 @@ public class PasswordTokenTests(SsoFactory sso) : IClassFixture<SsoFactory>
         await using var db = sso.CrearContexto();
         var tokens = db.Set<OpenIddictEntityFrameworkCoreToken>();
         var antes = await tokens.CountAsync(t => t.Subject == idReciente);
-        await tokens.Where(t => t.Subject == idViejo).ExecuteUpdateAsync(s => s
-            .SetProperty(t => t.CreationDate, DateTime.UtcNow.AddDays(-30)).SetProperty(t => t.ExpirationDate, DateTime.UtcNow.AddDays(-16)));
+        await tokens
+            .Where(t => t.Subject == idViejo)
+            .ExecuteUpdateAsync(s =>
+                s.SetProperty(t => t.CreationDate, DateTime.UtcNow.AddDays(-30))
+                    .SetProperty(t => t.ExpirationDate, DateTime.UtcNow.AddDays(-16))
+            );
 
         await using var ambito = sso.Services.CreateAsyncScope();
         await LimpiezaTokens.LimpiarAsync(ambito.ServiceProvider);

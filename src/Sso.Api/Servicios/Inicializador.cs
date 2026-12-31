@@ -19,29 +19,38 @@ public static class Inicializador
         // Si arrancan varias instancias a la vez, lo hace una y las demás esperan.
         await bd.EnExclusivaAsync(async () =>
         {
-            if (opciones.AplicarMigraciones) bd.Aplicar();
+            if (opciones.AplicarMigraciones)
+                bd.Aplicar();
             await servicios.GetRequiredService<SelloAuditoria>().CargarAsync(bd);
             if (!await bd.AuditoriaProtegidaAsync())
-                app.Logger.LogWarning("MySQL no impide modificar la auditoría: faltan sus triggers. Los cambios se detectan igualmente. Consulta el README.");
+                app.Logger.LogWarning(
+                    "MySQL no impide modificar la auditoría: faltan sus triggers. Los cambios se detectan igualmente. Consulta el README."
+                );
             await CrearAdministradorAsync(servicios, app.Configuration, app.Logger);
             foreach (var cliente in opciones.Clientes)
                 await GuardarClienteAsync(servicios.GetRequiredService<AplicacionesDeConfiguracion>(), cliente);
-            if (opciones.Issuer is not null) await servicios.GetRequiredService<RegistrarSsoPropio>().EjecutarAsync(opciones.Issuer.AbsoluteUri);
+            if (opciones.Issuer is not null)
+                await servicios.GetRequiredService<RegistrarSsoPropio>().EjecutarAsync(opciones.Issuer.AbsoluteUri);
         });
     }
 
     private static async Task CrearAdministradorAsync(IServiceProvider servicios, IConfiguration cfg, ILogger log)
     {
         var registro = servicios.GetRequiredService<RegistrarUsuario>();
-        if (await registro.HayAdministradorAsync()) return;
-        if (cfg["SSO_ADMIN_USER"] is not { Length: > 0 } usuario || cfg["SSO_ADMIN_EMAIL"] is not { Length: > 0 } email
-            || cfg["SSO_ADMIN_PASSWORD"] is not { Length: > 0 } password)
+        if (await registro.HayAdministradorAsync())
+            return;
+        if (
+            cfg["SSO_ADMIN_USER"] is not { Length: > 0 } usuario
+            || cfg["SSO_ADMIN_EMAIL"] is not { Length: > 0 } email
+            || cfg["SSO_ADMIN_PASSWORD"] is not { Length: > 0 } password
+        )
         {
             log.LogWarning("No hay administradores. Define SSO_ADMIN_USER, SSO_ADMIN_EMAIL y SSO_ADMIN_PASSWORD para crear el primero.");
             return;
         }
         var error = await registro.PrimerAdministradorAsync(usuario, email, password, cfg["SSO_ADMIN_EMPRESA"] ?? "SSO");
-        if (error is not null) throw new InvalidOperationException($"No se pudo crear el primer administrador: {error}");
+        if (error is not null)
+            throw new InvalidOperationException($"No se pudo crear el primer administrador: {error}");
         log.LogInformation("Primer administrador creado.");
     }
 
@@ -50,11 +59,20 @@ public static class Inicializador
         var confidencial = !string.IsNullOrEmpty(cliente.ClientSecret);
         var datos = new DatosCliente
         {
-            ClientId = cliente.ClientId, Nombre = cliente.Nombre ?? cliente.ClientId, Confidencial = confidencial, PrimeraParte = cliente.PrimeraParte,
-            Introspeccion = cliente.Introspeccion, ClientCredentials = confidencial, Consentimiento = cliente.Consentimiento,
+            ClientId = cliente.ClientId,
+            Nombre = cliente.Nombre ?? cliente.ClientId,
+            Confidencial = confidencial,
+            PrimeraParte = cliente.PrimeraParte,
+            Introspeccion = cliente.Introspeccion,
+            ClientCredentials = confidencial,
+            Consentimiento = cliente.Consentimiento,
             Scopes = cliente.Scopes.Count > 0 ? cliente.Scopes : ClienteOidc.ScopesDisponibles,
-            RedirectUris = cliente.RedirectUris, PostLogoutRedirectUris = cliente.PostLogoutRedirectUris, Audiencias = cliente.Audiencias, LogoutUri = cliente.LogoutUri,
-            InicioUri = cliente.InicioUri, ExigeRol = cliente.ExigeRol
+            RedirectUris = cliente.RedirectUris,
+            PostLogoutRedirectUris = cliente.PostLogoutRedirectUris,
+            Audiencias = cliente.Audiencias,
+            LogoutUri = cliente.LogoutUri,
+            InicioUri = cliente.InicioUri,
+            ExigeRol = cliente.ExigeRol,
         };
         try
         {

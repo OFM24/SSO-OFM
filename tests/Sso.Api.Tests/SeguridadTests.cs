@@ -5,8 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Sso.Domain;
 using Microsoft.EntityFrameworkCore;
+using Sso.Domain;
 
 namespace Sso.Api.Tests;
 
@@ -24,7 +24,8 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
         return (nombre, web, secreto, codigos);
     }
 
-    private static Task<HttpResponseMessage> MfaAsync(HttpClient web, string codigo) => web.EnviarAsync("/Cuenta/Mfa", new() { ["Codigo"] = codigo });
+    private static Task<HttpResponseMessage> MfaAsync(HttpClient web, string codigo) =>
+        web.EnviarAsync("/Cuenta/Mfa", new() { ["Codigo"] = codigo });
 
     private async Task<JsonElement> PostAsync(string ruta, Dictionary<string, string> campos) =>
         await (await sso.Navegador().PostAsync(ruta, new FormUrlEncodedContent(campos))).Content.ReadFromJsonAsync<JsonElement>();
@@ -33,23 +34,44 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var campos = new Dictionary<string, string>
         {
-            ["client_id"] = "app", ["username"] = nombre, ["password"] = SsoFactory.Password, ["scope"] = "openid offline_access",
-            ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador))), ["code_challenge_method"] = "S256"
+            ["client_id"] = "app",
+            ["username"] = nombre,
+            ["password"] = SsoFactory.Password,
+            ["scope"] = "openid offline_access",
+            ["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(Verificador))),
+            ["code_challenge_method"] = "S256",
         };
-        if (otp is not null) campos["otp"] = otp;
+        if (otp is not null)
+            campos["otp"] = otp;
         return PostAsync("/connect/authorize-challenge", campos);
     }
 
-    private async Task<JsonElement> TokensAsync(string nombre, string? otp = null) => await PostAsync("/connect/token", new()
-    {
-        ["grant_type"] = "authorization_code", ["client_id"] = "app", ["code_verifier"] = Verificador,
-        ["code"] = (await AutorizarAsync(nombre, otp)).GetProperty("authorization_code").GetString()!
-    });
+    private async Task<JsonElement> TokensAsync(string nombre, string? otp = null) =>
+        await PostAsync(
+            "/connect/token",
+            new()
+            {
+                ["grant_type"] = "authorization_code",
+                ["client_id"] = "app",
+                ["code_verifier"] = Verificador,
+                ["code"] = (await AutorizarAsync(nombre, otp)).GetProperty("authorization_code").GetString()!,
+            }
+        );
 
-    private async Task<bool> ActivoAsync(JsonElement tokens) => (await PostAsync("/connect/introspect", new()
-    {
-        ["client_id"] = "api", ["client_secret"] = "secreto-api", ["token"] = tokens.GetProperty("access_token").GetString()!
-    })).GetProperty("active").GetBoolean();
+    private async Task<bool> ActivoAsync(JsonElement tokens) =>
+        (
+            await PostAsync(
+                "/connect/introspect",
+                new()
+                {
+                    ["client_id"] = "api",
+                    ["client_secret"] = "secreto-api",
+                    ["token"] = tokens.GetProperty("access_token").GetString()!,
+                }
+            )
+        )
+            .GetProperty("active")
+            .GetBoolean();
 
     [Fact]
     public async Task Con_MFA_la_password_sola_no_abre_sesion_y_cada_codigo_sirve_una_vez()
@@ -61,7 +83,10 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Contains("/Cuenta/Login", (await web.GetAsync("/Cuenta/Sesiones")).Headers.Location!.ToString());
 
         // El código con el que se activó ya está gastado.
-        Assert.Contains("ya se ha usado", await (await MfaAsync(web, Totp.Codigo(secreto, (await sso.LeerAsync(nombre)).TotpUltimoPaso!.Value))).TextoAsync());
+        Assert.Contains(
+            "ya se ha usado",
+            await (await MfaAsync(web, Totp.Codigo(secreto, (await sso.LeerAsync(nombre)).TotpUltimoPaso!.Value))).TextoAsync()
+        );
         await sso.OlvidarPasoTotpAsync(nombre);
         Assert.Equal(HttpStatusCode.Redirect, (await MfaAsync(web, SsoFactory.CodigoTotp(secreto))).StatusCode);
         Assert.Contains(nombre, await web.GetStringAsync("/"));
@@ -107,8 +132,12 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Contains("Sesión iniciada", await web.GetStringAsync("/"));
 
         async Task<string> DesactivarAsync(HttpClient cliente, string password, string codigo) =>
-            await (await cliente.PostAsync("/Cuenta/Seguridad?handler=Desactivar", await cliente.FormularioAsync("/Cuenta/Seguridad",
-                new() { ["Password"] = password, ["Codigo"] = codigo }))).TextoAsync();
+            await (
+                await cliente.PostAsync(
+                    "/Cuenta/Seguridad?handler=Desactivar",
+                    await cliente.FormularioAsync("/Cuenta/Seguridad", new() { ["Password"] = password, ["Codigo"] = codigo })
+                )
+            ).TextoAsync();
         await DesactivarAsync(web, SsoFactory.AdminPassword, codigos[0]);
         Assert.True((await sso.LeerAsync("admin")).MfaActivo);
 
@@ -123,10 +152,20 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task Cambiar_password_exige_el_segundo_factor()
     {
         var (nombre, _, _, codigos) = await UsuarioConMfaAsync();
-        async Task<string> CambiarAsync(string codigo) => await (await sso.Navegador().EnviarAsync("/Cuenta/CambiarPassword", new()
-        {
-            ["Identificador"] = nombre, ["Actual"] = SsoFactory.Password, ["Nueva"] = "otra-clave-bien-larga", ["Codigo"] = codigo
-        })).TextoAsync();
+        async Task<string> CambiarAsync(string codigo) =>
+            await (
+                await sso.Navegador()
+                    .EnviarAsync(
+                        "/Cuenta/CambiarPassword",
+                        new()
+                        {
+                            ["Identificador"] = nombre,
+                            ["Actual"] = SsoFactory.Password,
+                            ["Nueva"] = "otra-clave-bien-larga",
+                            ["Codigo"] = codigo,
+                        }
+                    )
+            ).TextoAsync();
         Assert.Contains("Introduce el código", await CambiarAsync(""));
         Assert.Contains("no es válido", await CambiarAsync("123"));
         Assert.Contains("Contraseña cambiada", await CambiarAsync(codigos[0]));
@@ -160,10 +199,22 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Contains(nombre, await una.GetStringAsync("/"));
         Assert.DoesNotContain(nombre, await otra.GetStringAsync("/"));
         Assert.False(await ActivoAsync(tokens));
-        Assert.Equal("invalid_grant", (await PostAsync("/connect/token", new()
-        {
-            ["grant_type"] = "refresh_token", ["client_id"] = "app", ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()!
-        })).GetProperty("error").GetString());
+        Assert.Equal(
+            "invalid_grant",
+            (
+                await PostAsync(
+                    "/connect/token",
+                    new()
+                    {
+                        ["grant_type"] = "refresh_token",
+                        ["client_id"] = "app",
+                        ["refresh_token"] = tokens.GetProperty("refresh_token").GetString()!,
+                    }
+                )
+            )
+                .GetProperty("error")
+                .GetString()
+        );
     }
 
     [Fact]
@@ -176,7 +227,10 @@ public class SeguridadTests(SsoFactory sso) : IClassFixture<SsoFactory>
         await using var db = sso.CrearContexto();
         var guid = (await sso.LeerAsync(victima)).Guid;
         var id = await db.Sesiones.Where(s => s.UsuarioGuid == guid).Select(s => s.Guid).SingleAsync();
-        await mala.PostAsync("/Cuenta/Sesiones?handler=Cerrar", await mala.FormularioAsync("/Cuenta/Sesiones", new() { ["id"] = id.ToString() }));
+        await mala.PostAsync(
+            "/Cuenta/Sesiones?handler=Cerrar",
+            await mala.FormularioAsync("/Cuenta/Sesiones", new() { ["id"] = id.ToString() })
+        );
         Assert.Contains(victima, await web.GetStringAsync("/"));
     }
 

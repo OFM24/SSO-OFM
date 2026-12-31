@@ -11,7 +11,8 @@ public static class AjustesRemotos
     /// </summary>
     public static void AddAjustesRemotos(this ConfigurationManager configuracion, string[] args)
     {
-        if (configuracion["APPCONFIG_URL"] is not { Length: > 0 } url) return;
+        if (configuracion["APPCONFIG_URL"] is not { Length: > 0 } url)
+            return;
         configuracion.AddAppConfig(o =>
         {
             o.Url = url;

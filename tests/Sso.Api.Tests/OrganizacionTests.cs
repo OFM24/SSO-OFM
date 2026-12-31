@@ -18,7 +18,8 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var admin = sso.Navegador();
         await admin.LoginAsync("admin", SsoFactory.AdminPassword);
-        if ((await sso.LeerAsync("admin")) is { MfaActivo: false }) _secretoAdmin = (await SsoFactory.ActivarMfaAsync(admin)).Secreto;
+        if ((await sso.LeerAsync("admin")) is { MfaActivo: false })
+            _secretoAdmin = (await SsoFactory.ActivarMfaAsync(admin)).Secreto;
         else
         {
             await sso.OlvidarPasoTotpAsync("admin");
@@ -33,7 +34,8 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
     private static async Task<(string Ficha, string Guid)> CrearEmpresaAsync(HttpClient admin, string nombre, string? matriz = null)
     {
         var campos = new Dictionary<string, string> { ["RazonSocial"] = nombre };
-        if (matriz is not null) campos["Matriz"] = matriz;
+        if (matriz is not null)
+            campos["Matriz"] = matriz;
         var respuesta = await admin.EnviarAsync("/Admin/Empresas", campos);
         Assert.Equal(HttpStatusCode.Redirect, respuesta.StatusCode);
         var ficha = respuesta.Headers.Location!.ToString();
@@ -42,10 +44,18 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
     private async Task<string> FichaAsync(string nombre) => "/Admin/Usuario/" + (await sso.LeerAsync(nombre)).Guid;
 
-    private async Task<JsonElement> ConPasswordAsync(string nombre, string cliente) => await TokenAsync(sso.Navegador(), cliente, new()
-    {
-        ["grant_type"] = "password", ["username"] = nombre, ["password"] = SsoFactory.Password, ["scope"] = "openid profile offline_access"
-    });
+    private async Task<JsonElement> ConPasswordAsync(string nombre, string cliente) =>
+        await TokenAsync(
+            sso.Navegador(),
+            cliente,
+            new()
+            {
+                ["grant_type"] = "password",
+                ["username"] = nombre,
+                ["password"] = SsoFactory.Password,
+                ["scope"] = "openid profile offline_access",
+            }
+        );
 
     [Fact]
     public async Task Un_usuario_nuevo_entra_en_una_aplicacion_cuando_su_empresa_la_tiene()
@@ -73,9 +83,19 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
 
         html = await admin.GetStringAsync(fichaFilial);
         string App(string id) => Regex.Match(html, $"value=\"([0-9a-f-]{{36}})\"[^>]*/> [^<]*<code>{id}</code>").Groups[1].Value;
-        Assert.Equal(HttpStatusCode.Redirect, (await EnviarAsync(admin, fichaFilial, "Aplicaciones", new() { ["Aplicaciones"] = App("web") })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Redirect,
+            (await EnviarAsync(admin, fichaFilial, "Aplicaciones", new() { ["Aplicaciones"] = App("web") })).StatusCode
+        );
         var tokens = await EntrarEnAsync(web, "web", "openid profile roles offline_access");
-        Assert.Equal((filial, guidFilial, "Usuario"), (Claims(tokens).GetProperty("empresa").GetString(), Claims(tokens).GetProperty("empresa_id").GetString(), Claims(tokens).GetProperty("role").GetString()));
+        Assert.Equal(
+            (filial, guidFilial, "Usuario"),
+            (
+                Claims(tokens).GetProperty("empresa").GetString(),
+                Claims(tokens).GetProperty("empresa_id").GetString(),
+                Claims(tokens).GetProperty("role").GetString()
+            )
+        );
 
         // Al quitársela, deja de poder renovar.
         await EnviarAsync(admin, fichaFilial, "Aplicaciones", []);
@@ -89,7 +109,8 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var empresa = Nombre("Club");
         await CrearEmpresaAsync(admin, empresa);
         var (ana, luis) = (await sso.RegistrarAsync(), await sso.RegistrarAsync());
-        foreach (var u in new[] { ana, luis }) await sso.AsignarAsync(u, empresa); // La empresa tiene todas las aplicaciones.
+        foreach (var u in new[] { ana, luis })
+            await sso.AsignarAsync(u, empresa); // La empresa tiene todas las aplicaciones.
         var (webAna, webLuis) = (sso.Navegador(), sso.Navegador());
         await webAna.LoginAsync(ana, SsoFactory.Password);
         await webLuis.LoginAsync(luis, SsoFactory.Password);
@@ -97,8 +118,14 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         Assert.Contains("error=access_denied", (await webAna.GetAsync(Autorizar("gimnasio"))).Headers.Location!.Query);
 
         var ficha = await FichaAsync(ana);
-        var rol = Regex.Match(await admin.GetStringAsync(ficha), "name=\"RolesAplicacion\" value=\"([0-9a-f-]{36})\"[^>]*/> atleta").Groups[1].Value;
-        Assert.Equal(HttpStatusCode.Redirect, (await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario", ["RolesAplicacion"] = rol })).StatusCode);
+        var rol = Regex
+            .Match(await admin.GetStringAsync(ficha), "name=\"RolesAplicacion\" value=\"([0-9a-f-]{36})\"[^>]*/> atleta")
+            .Groups[1]
+            .Value;
+        Assert.Equal(
+            HttpStatusCode.Redirect,
+            (await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Usuario", ["RolesAplicacion"] = rol })).StatusCode
+        );
         Assert.Contains("href=\"https://gimnasio.example.com/entrar\">Gimnasio<", await webAna.GetStringAsync("/"));
         var tokens = await EntrarEnAsync(webAna, "gimnasio", "openid profile roles offline_access");
         Assert.Equal("atleta", Claims(tokens).GetProperty("roles_aplicacion").GetString());
@@ -138,7 +165,8 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var (_, guidSuya) = await CrearEmpresaAsync(admin, suya);
         var (fichaAjena, _) = await CrearEmpresaAsync(admin, ajena);
         var (jefe, compa, extrano) = (await sso.RegistrarAsync(), await sso.RegistrarAsync(), await sso.RegistrarAsync());
-        foreach (var u in new[] { jefe, compa }) await sso.AsignarAsync(u, suya);
+        foreach (var u in new[] { jefe, compa })
+            await sso.AsignarAsync(u, suya);
         var fichaJefe = await FichaAsync(jefe);
         await EnviarAsync(admin, fichaJefe, "Roles", new() { ["Rol"] = "AdminEmpresa" });
 
@@ -148,17 +176,25 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var inicio = await web.GetStringAsync("/");
         Assert.Contains("/Admin/Empresas", inicio);
         Assert.DoesNotContain("/Admin/Auditoria", inicio);
-        foreach (var pagina in new[] { "/Admin/Aplicaciones", "/Admin/Auditoria" }) Assert.Equal(HttpStatusCode.Forbidden, (await web.GetAsync(pagina)).StatusCode);
+        foreach (var pagina in new[] { "/Admin/Aplicaciones", "/Admin/Auditoria" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await web.GetAsync(pagina)).StatusCode);
         var (empresas, usuarios) = (await web.GetStringAsync("/Admin/Empresas"), await web.GetStringAsync("/Admin/Usuarios"));
         Assert.Contains(suya, empresas);
         Assert.DoesNotContain(ajena, empresas);
         Assert.Contains(compa, usuarios);
         Assert.DoesNotContain(extrano, usuarios);
-        foreach (var ficha in new[] { fichaAjena, await FichaAsync(extrano), await FichaAsync("admin") }) Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync(ficha)).StatusCode);
+        foreach (var ficha in new[] { fichaAjena, await FichaAsync(extrano), await FichaAsync("admin") })
+            Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync(ficha)).StatusCode);
 
         await CrearEmpresaAsync(web, hija, guidSuya);
-        Assert.Contains("Elige la empresa", await (await web.EnviarAsync("/Admin/Empresas", new() { ["RazonSocial"] = "Raíz" })).TextoAsync());
-        Assert.Contains("más permisos", await (await EnviarAsync(web, await FichaAsync(compa), "Roles", new() { ["Rol"] = "Admin" })).TextoAsync());
+        Assert.Contains(
+            "Elige la empresa",
+            await (await web.EnviarAsync("/Admin/Empresas", new() { ["RazonSocial"] = "Raíz" })).TextoAsync()
+        );
+        Assert.Contains(
+            "más permisos",
+            await (await EnviarAsync(web, await FichaAsync(compa), "Roles", new() { ["Rol"] = "Admin" })).TextoAsync()
+        );
         await using (var db = sso.CrearContexto())
             Assert.True(await db.Auditoria.AnyAsync(e => e.Tipo == TipoEvento.AdministracionEmpresa && e.Detalle!.Contains(hija)));
 
@@ -188,13 +224,29 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var admin = await AdminAsync();
         var (_, guid) = await CrearEmpresaAsync(admin, Nombre("Otra"));
         var ficha = await FichaAsync(await sso.RegistrarAsync());
-        Task<HttpResponseMessage> ConcederAsync(string hasta) => EnviarAsync(admin, ficha, "Conceder", new() { ["Rol"] = "AdminEmpresa", ["Empresa"] = guid, ["Hasta"] = hasta });
+        Task<HttpResponseMessage> ConcederAsync(string hasta) =>
+            EnviarAsync(
+                admin,
+                ficha,
+                "Conceder",
+                new()
+                {
+                    ["Rol"] = "AdminEmpresa",
+                    ["Empresa"] = guid,
+                    ["Hasta"] = hasta,
+                }
+            );
         Assert.Contains("Revisa los datos", await (await ConcederAsync("mañana")).TextoAsync());
         Assert.Contains("Revisa los datos", await (await EnviarAsync(admin, ficha, "Roles", new() { ["Rol"] = "Jefe" })).TextoAsync());
         await ConcederAsync("2099-12-31");
         var html = await admin.GetStringAsync(ficha);
         Assert.Contains("hasta el 2099-12-31 incluido", html);
-        await EnviarAsync(admin, ficha, "Retirar", new() { ["acceso"] = Regex.Match(html, "name=\"acceso\" value=\"([^\"]+)").Groups[1].Value });
+        await EnviarAsync(
+            admin,
+            ficha,
+            "Retirar",
+            new() { ["acceso"] = Regex.Match(html, "name=\"acceso\" value=\"([^\"]+)").Groups[1].Value }
+        );
         Assert.DoesNotContain("incluido", await admin.GetStringAsync(ficha));
     }
 
@@ -205,13 +257,33 @@ public class OrganizacionTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var nombre = await sso.RegistrarAsync();
         var web = sso.Navegador();
         await web.LoginAsync(nombre, SsoFactory.Password);
-        var campos = new Dictionary<string, string> { ["Nombre"] = "copias", ["Api"] = "otra-api", ["Meses"] = "6", ["Password"] = SsoFactory.Password };
-        campos["Codigo"] = (await SsoFactory.ActivarMfaAsync(web, SsoFactory.Password)).Codigos[0];
-        var token = Regex.Match(await (await EnviarAsync(web, "/Cuenta/Tokens", "Crear", campos)).TextoAsync(), "id=\"token\">([^<]+)").Groups[1].Value;
-        async Task<JsonElement> ValidarAsync() => await (await sso.Navegador().PostAsync("/connect/introspect", new FormUrlEncodedContent(new Dictionary<string, string>
+        var campos = new Dictionary<string, string>
         {
-            ["client_id"] = "otra-api", ["client_secret"] = "secreto-otra", ["token"] = token
-        }))).Content.ReadFromJsonAsync<JsonElement>();
+            ["Nombre"] = "copias",
+            ["Api"] = "otra-api",
+            ["Meses"] = "6",
+            ["Password"] = SsoFactory.Password,
+        };
+        campos["Codigo"] = (await SsoFactory.ActivarMfaAsync(web, SsoFactory.Password)).Codigos[0];
+        var token = Regex
+            .Match(await (await EnviarAsync(web, "/Cuenta/Tokens", "Crear", campos)).TextoAsync(), "id=\"token\">([^<]+)")
+            .Groups[1]
+            .Value;
+        async Task<JsonElement> ValidarAsync() =>
+            await (
+                await sso.Navegador()
+                    .PostAsync(
+                        "/connect/introspect",
+                        new FormUrlEncodedContent(
+                            new Dictionary<string, string>
+                            {
+                                ["client_id"] = "otra-api",
+                                ["client_secret"] = "secreto-otra",
+                                ["token"] = token,
+                            }
+                        )
+                    )
+            ).Content.ReadFromJsonAsync<JsonElement>();
         var valido = await ValidarAsync();
         Assert.Equal((true, "Acme"), (valido.GetProperty("active").GetBoolean(), valido.GetProperty("empresa").GetString()));
         Assert.True(Guid.TryParse(valido.GetProperty("empresa_id").GetString(), out _));

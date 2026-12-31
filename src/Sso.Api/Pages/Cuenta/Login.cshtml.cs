@@ -8,21 +8,34 @@ namespace Sso.Api.Pages.Cuenta;
 
 public class LoginModel(IniciarSesion login, Sso.Api.Servicios.Passkeys passkeys) : PageModel
 {
-    [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
-    [BindProperty] public string? Identificador { get; set; }
-    [BindProperty] public string? Password { get; set; }
-    [BindProperty] public string? Respuesta { get; set; }
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
+    [BindProperty]
+    public string? Identificador { get; set; }
+
+    [BindProperty]
+    public string? Password { get; set; }
+
+    [BindProperty]
+    public string? Respuesta { get; set; }
     public string? Error { get; private set; }
 
     public IActionResult OnPostPasskeyPreparar() => new JsonResult(new { opciones = passkeys.IniciarAcceso() });
 
-    public async Task<IActionResult> OnPostPasskeyAsync(CancellationToken ct) => await passkeys.CompletarAccesoAsync(Respuesta, ct) is { } error
-        ? new JsonResult(new { error })
-        : new JsonResult(new { destino = Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : Url.Page("/Index") });
+    public async Task<IActionResult> OnPostPasskeyAsync(CancellationToken ct) =>
+        await passkeys.CompletarAccesoAsync(Respuesta, ct) is { } error
+            ? new JsonResult(new { error })
+            : new JsonResult(new { destino = Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : Url.Page("/Index") });
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var (estado, usuario, sesion) = await login.ConPasswordAsync(Identificador ?? "", Password ?? "", ContextoHttp.Web(HttpContext), ct: ct);
+        var (estado, usuario, sesion) = await login.ConPasswordAsync(
+            Identificador ?? "",
+            Password ?? "",
+            ContextoHttp.Web(HttpContext),
+            ct: ct
+        );
         switch (estado)
         {
             case ResultadoAcceso.Permitido:

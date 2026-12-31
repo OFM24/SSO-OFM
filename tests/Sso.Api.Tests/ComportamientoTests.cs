@@ -18,10 +18,12 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
     /// <summary>Como el de verdad, pero la conexión se corta al revocar.</summary>
     private sealed class TokensQueFallan(SsoDbContext db) : TokenRepository(db), ITokenRepository
     {
-        Task<int> ITokenRepository.RevocarTodosAsync(Guid usuario, DateTime ahoraUtc, CancellationToken ct) => throw new IOException("Se ha cortado.");
+        Task<int> ITokenRepository.RevocarTodosAsync(Guid usuario, DateTime ahoraUtc, CancellationToken ct) =>
+            throw new IOException("Se ha cortado.");
     }
 
-    private async Task<(Guid Usuario, Actor Admin)> CuentasAsync() => ((await sso.LeerAsync(await sso.RegistrarAsync())).Guid, new((await sso.LeerAsync("admin")).Guid, Casa));
+    private async Task<(Guid Usuario, Actor Admin)> CuentasAsync() =>
+        ((await sso.LeerAsync(await sso.RegistrarAsync())).Guid, new((await sso.LeerAsync("admin")).Guid, Casa));
 
     private async Task<int> EventosAsync(Guid usuario, string detalle)
     {
@@ -35,8 +37,11 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var (usuario, admin) = await CuentasAsync();
         using var roto = sso.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<ITokenRepository, TokensQueFallan>()));
         await using (var ambito = roto.Services.CreateAsyncScope())
-            await Assert.ThrowsAsync<IOException>(() => ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin));
-        await using (var db = sso.CrearContexto()) Assert.False((await db.Usuarios.SingleAsync(u => u.Guid == usuario)).Blocked);
+            await Assert.ThrowsAsync<IOException>(() =>
+                ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin)
+            );
+        await using (var db = sso.CrearContexto())
+            Assert.False((await db.Usuarios.SingleAsync(u => u.Guid == usuario)).Blocked);
         Assert.Equal(0, await EventosAsync(usuario, "bloquear"));
 
         await using (var ambito = sso.Services.CreateAsyncScope())
@@ -44,7 +49,8 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
             Assert.True(await ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin));
             Assert.Equal((true, null), await ambito.ServiceProvider.GetRequiredService<ConsultarAuditoria>().ComprobarAsync(admin.Guid));
         }
-        await using (var db = sso.CrearContexto()) Assert.True((await db.Usuarios.SingleAsync(u => u.Guid == usuario)).Blocked);
+        await using (var db = sso.CrearContexto())
+            Assert.True((await db.Usuarios.SingleAsync(u => u.Guid == usuario)).Blocked);
         Assert.Equal(1, await EventosAsync(usuario, "bloquear"));
     }
 
@@ -74,9 +80,15 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
     public async Task Una_aplicacion_no_se_crea_ni_se_borra_si_no_se_puede_auditar()
     {
         var (_, admin) = await CuentasAsync();
-        var nueva = new DatosCliente { ClientId = "sin-rastro", Nombre = "Sin rastro", Confidencial = true };
+        var nueva = new DatosCliente
+        {
+            ClientId = "sin-rastro",
+            Nombre = "Sin rastro",
+            Confidencial = true,
+        };
         await CortandoLaAuditoriaAsync(s => s.GetRequiredService<AdministrarAplicaciones>().GuardarAsync(nueva, true, admin));
-        await using (var db = sso.CrearContexto()) Assert.False(await db.Aplicaciones.AnyAsync(a => a.ClientId == "sin-rastro"));
+        await using (var db = sso.CrearContexto())
+            Assert.False(await db.Aplicaciones.AnyAsync(a => a.ClientId == "sin-rastro"));
 
         await using var ambito = sso.Services.CreateAsyncScope();
         var casos = ambito.ServiceProvider.GetRequiredService<AdministrarAplicaciones>();
@@ -91,7 +103,10 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var (guid, _) = await CuentasAsync();
         await CortandoLaAuditoriaAsync(async s =>
         {
-            var (usuario, mfa) = ((await s.GetRequiredService<IUsuarioRepository>().ObtenerAsync(guid))!, s.GetRequiredService<GestionMfa>());
+            var (usuario, mfa) = (
+                (await s.GetRequiredService<IUsuarioRepository>().ObtenerAsync(guid))!,
+                s.GetRequiredService<GestionMfa>()
+            );
             var secreto = await mfa.ObtenerSecretoPendienteAsync(usuario);
             await mfa.ActivarAsync(usuario, null, "", SsoFactory.CodigoTotp(secreto), Casa);
         });
@@ -105,7 +120,8 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
     {
         var (_, admin) = await CuentasAsync();
         await using var db = sso.CrearContexto();
-        Task<string> ClaveAsync() => db.Database.SqlQuery<string>($"SELECT `Clave` AS `Value` FROM `auditoria_cadena` WHERE `Id` = 1").SingleAsync();
+        Task<string> ClaveAsync() =>
+            db.Database.SqlQuery<string>($"SELECT `Clave` AS `Value` FROM `auditoria_cadena` WHERE `Id` = 1").SingleAsync();
         var buena = await ClaveAsync();
         var ajena = Convert.ToBase64String(new byte[200]); // Cifrada con otro certificado.
         await db.Database.ExecuteSqlAsync($"UPDATE `auditoria_cadena` SET `Clave` = {ajena} WHERE `Id` = 1");

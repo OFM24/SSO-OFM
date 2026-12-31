@@ -7,8 +7,11 @@ namespace Sso.Api.Pages.Cuenta;
 
 public class MfaModel(IniciarSesion login) : PageModel
 {
-    [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
-    [BindProperty] public string? Codigo { get; set; }
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
+    [BindProperty]
+    public string? Codigo { get; set; }
     public string? Error { get; private set; }
 
     public async Task<IActionResult> OnGetAsync() =>
@@ -16,7 +19,8 @@ public class MfaModel(IniciarSesion login) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        if (await HttpContext.ObtenerPendienteAsync() is not { MfaActivo: true } usuario) return RedirectToPage("Login", new { ReturnUrl });
+        if (await HttpContext.ObtenerPendienteAsync() is not { MfaActivo: true } usuario)
+            return RedirectToPage("Login", new { ReturnUrl });
         var (estado, _, sesion) = await login.ConSegundoFactorAsync(usuario, Codigo ?? "", ContextoHttp.Web(HttpContext), ct);
         if (sesion is null)
         {

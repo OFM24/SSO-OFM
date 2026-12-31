@@ -12,13 +12,21 @@ public class CierreEnAplicacionesTests : IAvisoCierreRepository, INotificadorCie
     private readonly CierreEnAplicaciones _cierre;
     private readonly List<double> _envios = []; // Segundos desde el principio.
     private (AvisoCierre Aviso, DateTime Proximo, bool Entregado)? _fila;
-    private bool _responde, _otraSeAdelanta;
+    private bool _responde;
+    private bool _otraSeAdelanta;
 
     public CierreEnAplicacionesTests() => _cierre = new(this, _falsos, this, _reloj);
 
     private async Task CerrarSesionAsync(string? logoutUri)
     {
-        var crm = ClienteOidc.Crear(new() { ClientId = "crm", Nombre = "CRM", LogoutUri = logoutUri });
+        var crm = ClienteOidc.Crear(
+            new()
+            {
+                ClientId = "crm",
+                Nombre = "CRM",
+                LogoutUri = logoutUri,
+            }
+        );
         _falsos.Aplicaciones.Add(crm);
         await _cierre.ApuntarAsync(Guid.NewGuid(), crm);
     }
@@ -30,7 +38,8 @@ public class CierreEnAplicacionesTests : IAvisoCierreRepository, INotificadorCie
         {
             var antes = _envios.Count;
             await _cierre.EnviarPendientesAsync();
-            if (_envios.Count > antes) _envios[^1] = (_reloj.Momento - inicio).TotalSeconds;
+            if (_envios.Count > antes)
+                _envios[^1] = (_reloj.Momento - inicio).TotalSeconds;
         }
     }
 
@@ -76,12 +85,20 @@ public class CierreEnAplicacionesTests : IAvisoCierreRepository, INotificadorCie
         return Task.CompletedTask;
     }
 
-    Task<IReadOnlyList<AvisoCierre>> IAvisoCierreRepository.PendientesAsync(int maximoIntentos, int cantidad, DateTime ahoraUtc, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<AvisoCierre>>(_fila is { Entregado: false } fila && fila.Aviso.Intentos < maximoIntentos && fila.Proximo <= ahoraUtc ? [fila.Aviso] : []);
+    Task<IReadOnlyList<AvisoCierre>> IAvisoCierreRepository.PendientesAsync(
+        int maximoIntentos,
+        int cantidad,
+        DateTime ahoraUtc,
+        CancellationToken ct
+    ) =>
+        Task.FromResult<IReadOnlyList<AvisoCierre>>(
+            _fila is { Entregado: false } fila && fila.Aviso.Intentos < maximoIntentos && fila.Proximo <= ahoraUtc ? [fila.Aviso] : []
+        );
 
     Task<bool> IAvisoCierreRepository.ReservarAsync(AvisoCierre aviso, DateTime reintentarUtc, CancellationToken ct)
     {
-        if (_otraSeAdelanta) return Task.FromResult(false);
+        if (_otraSeAdelanta)
+            return Task.FromResult(false);
         _fila = (aviso with { Intentos = aviso.Intentos + 1 }, reintentarUtc, false);
         return Task.FromResult(true);
     }

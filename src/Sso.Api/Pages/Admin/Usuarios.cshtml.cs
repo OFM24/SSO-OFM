@@ -8,7 +8,9 @@ namespace Sso.Api.Pages.Admin;
 [Authorize(nameof(Permiso.VerUsuarios))]
 public class UsuariosModel(ConsultarUsuarios casos) : PaginaAdmin
 {
-    [BindProperty(SupportsGet = true)] public string? Texto { get; set; }
+    [BindProperty(SupportsGet = true)]
+    public string? Texto { get; set; }
     public IReadOnlyList<Usuario> Lista { get; private set; } = [];
+
     public async Task OnGetAsync(CancellationToken ct) => Lista = await casos.BuscarAsync(Texto, Admin, ct);
 }

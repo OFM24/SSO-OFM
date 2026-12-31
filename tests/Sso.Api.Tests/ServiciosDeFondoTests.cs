@@ -9,14 +9,17 @@ namespace Sso.Api.Tests;
 public class ServiciosDeFondoTests
 {
     /// <summary>Una espera agotada llega como cancelación, igual que la parada del SSO, pero nadie ha pedido parar.</summary>
-    private static async Task SigueTrasUnaEsperaAgotadaAsync<T>(Func<IServiceScopeFactory, BackgroundService> crear) where T : class
+    private static async Task SigueTrasUnaEsperaAgotadaAsync<T>(Func<IServiceScopeFactory, BackgroundService> crear)
+        where T : class
     {
         var llamado = new TaskCompletionSource();
-        await using var servicios = new ServiceCollection().AddScoped<T>(_ =>
-        {
-            llamado.TrySetResult();
-            throw new TaskCanceledException("Se ha agotado la espera.");
-        }).BuildServiceProvider();
+        await using var servicios = new ServiceCollection()
+            .AddScoped<T>(_ =>
+            {
+                llamado.TrySetResult();
+                throw new TaskCanceledException("Se ha agotado la espera.");
+            })
+            .BuildServiceProvider();
         using var servicio = crear(servicios.GetRequiredService<IServiceScopeFactory>());
         await servicio.StartAsync(CancellationToken.None);
         await llamado.Task.WaitAsync(TimeSpan.FromSeconds(20));

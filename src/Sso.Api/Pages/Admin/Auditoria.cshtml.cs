@@ -9,8 +9,12 @@ namespace Sso.Api.Pages.Admin;
 public class AuditoriaModel(ConsultarAuditoria auditoria) : PaginaAdmin
 {
     public const int PorPagina = 50;
-    [BindProperty(SupportsGet = true)] public Guid? Usuario { get; set; }
-    [BindProperty(SupportsGet = true)] public long? AntesDe { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public Guid? Usuario { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? AntesDe { get; set; }
     public IReadOnlyList<EventoAuditoria> Eventos { get; private set; } = [];
     public bool Comprobada { get; private set; }
     public long? Alterado { get; private set; }

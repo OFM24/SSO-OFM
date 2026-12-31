@@ -14,8 +14,11 @@ namespace Sso.Api.Pages.Cuenta;
 [Authorize]
 public class ConsentimientoModel(Sesiones sesiones, IRegistroAplicaciones aplicaciones, GestionConsentimientos consentimientos) : PageModel
 {
-    [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
-    [BindProperty] public bool Aceptar { get; set; }
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
+    [BindProperty]
+    public bool Aceptar { get; set; }
     public ClienteOidc Aplicacion { get; private set; } = null!;
     public IReadOnlyList<string> Scopes { get; private set; } = [];
     public string Destino { get; private set; } = "";
@@ -24,9 +27,12 @@ public class ConsentimientoModel(Sesiones sesiones, IRegistroAplicaciones aplica
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        if (!await LeerPeticionAsync(ct)) return BadRequest();
-        if (await sesiones.ObtenerSesionAsync(User, ct) is not { } valida) return RedirectToPage("Login", new { ReturnUrl });
-        if (!Aceptar) return LocalRedirect(QueryHelpers.AddQueryString(ReturnUrl!, ConnectEndpoints.ConsentimientoDenegado, "1"));
+        if (!await LeerPeticionAsync(ct))
+            return BadRequest();
+        if (await sesiones.ObtenerSesionAsync(User, ct) is not { } valida)
+            return RedirectToPage("Login", new { ReturnUrl });
+        if (!Aceptar)
+            return LocalRedirect(QueryHelpers.AddQueryString(ReturnUrl!, ConnectEndpoints.ConsentimientoDenegado, "1"));
 
         await consentimientos.ConcederAsync(valida.Usuario.Guid, Aplicacion.ClientId, Scopes, ContextoHttp.Web(HttpContext), ct);
         return LocalRedirect(ReturnUrl!);
@@ -35,16 +41,20 @@ public class ConsentimientoModel(Sesiones sesiones, IRegistroAplicaciones aplica
     private async Task<bool> LeerPeticionAsync(CancellationToken ct)
     {
         var inicio = Request.PathBase + "/connect/authorize?";
-        if (!Url.IsLocalUrl(ReturnUrl) || !ReturnUrl!.StartsWith(inicio, StringComparison.Ordinal)) return false;
+        if (!Url.IsLocalUrl(ReturnUrl) || !ReturnUrl!.StartsWith(inicio, StringComparison.Ordinal))
+            return false;
         var parametros = QueryHelpers.ParseQuery(ReturnUrl[(inicio.Length - 1)..]);
         string Parametro(string nombre) => parametros.GetValueOrDefault(nombre).ToString();
-        if (await aplicaciones.ObtenerAsync(Parametro("client_id"), ct) is not { } aplicacion) return false;
+        if (await aplicaciones.ObtenerAsync(Parametro("client_id"), ct) is not { } aplicacion)
+            return false;
         Aplicacion = aplicacion;
         // Solo los que tiene autorizados: el resto los rechazaría /connect/authorize.
         Scopes = [.. Parametro("scope").Split(' ', StringSplitOptions.RemoveEmptyEntries).Intersect(aplicacion.Scopes)];
         var vuelta = Parametro("redirect_uri");
-        if (vuelta.Length == 0) vuelta = aplicacion.RedirectUris.Count == 1 ? aplicacion.RedirectUris[0] : "";
-        if (!aplicacion.RedirectUris.Contains(vuelta)) return false;
+        if (vuelta.Length == 0)
+            vuelta = aplicacion.RedirectUris.Count == 1 ? aplicacion.RedirectUris[0] : "";
+        if (!aplicacion.RedirectUris.Contains(vuelta))
+            return false;
         Destino = new Uri(vuelta).GetLeftPart(UriPartial.Authority);
         return true;
     }

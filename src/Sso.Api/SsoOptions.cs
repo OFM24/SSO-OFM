@@ -11,13 +11,16 @@ public class SsoOptions
     public bool PermitirRegistro { get; set; } = true;
 
     /// <summary>Por IP, para peticiones con credenciales. Durante un ataque se reduce a la cuarta parte.</summary>
-    [Range(1, 1000000)] public int PeticionesPorMinuto { get; set; } = 20;
+    [Range(1, 1000000)]
+    public int PeticionesPorMinuto { get; set; } = 20;
 
     /// <summary>Por IP, para cualquier petición.</summary>
-    [Range(1, 10000000)] public int PeticionesGeneralesPorMinuto { get; set; } = 600;
+    [Range(1, 10000000)]
+    public int PeticionesGeneralesPorMinuto { get; set; } = 600;
 
     /// <summary>Comprobaciones de credenciales a la vez por instancia. 0: el doble de los núcleos.</summary>
-    [Range(0, 10000)] public int CredencialesSimultaneas { get; set; }
+    [Range(0, 10000)]
+    public int CredencialesSimultaneas { get; set; }
 
     /// <summary>IP o redes de tus proxies. Solo de ellos se acepta X-Forwarded-For.</summary>
     public List<string> Proxies { get; set; } = [];

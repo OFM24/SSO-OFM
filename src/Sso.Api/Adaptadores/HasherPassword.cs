@@ -36,7 +36,10 @@ public class HasherPassword : IHasherPassword
         var partes = hash.Split('$');
         var ajustes = partes[3].Split(',').Select(a => int.Parse(a[2..])).ToArray();
         var esperado = Decodificar(partes[5]);
-        return CryptographicOperations.FixedTimeEquals(esperado, Derivar(password, Decodificar(partes[4]), ajustes[0], ajustes[1], esperado.Length));
+        return CryptographicOperations.FixedTimeEquals(
+            esperado,
+            Derivar(password, Decodificar(partes[4]), ajustes[0], ajustes[1], esperado.Length)
+        );
     }
 
     public bool NecesitaRenovarse(string hash) => !hash.StartsWith(Actual, StringComparison.Ordinal);
@@ -44,10 +47,19 @@ public class HasherPassword : IHasherPassword
     public void VerificarFicticio(string password) => Verificar(_hashFicticio, password);
 
     private static byte[] Derivar(string password, byte[] sal, int memoriaKiB, int pasadas, int bytes) =>
-        PasswordBasedKeyDerivationAlgorithm.Argon2id(new Argon2Parameters { DegreeOfParallelism = 1, MemorySize = memoriaKiB, NumberOfPasses = pasadas })
+        PasswordBasedKeyDerivationAlgorithm
+            .Argon2id(
+                new Argon2Parameters
+                {
+                    DegreeOfParallelism = 1,
+                    MemorySize = memoriaKiB,
+                    NumberOfPasses = pasadas,
+                }
+            )
             .DeriveBytes(Encoding.UTF8.GetBytes(password), sal, bytes);
 
     // PHC usa Base64 sin relleno.
     private static string Codificar(byte[] datos) => Convert.ToBase64String(datos).TrimEnd('=');
+
     private static byte[] Decodificar(string texto) => Convert.FromBase64String(texto.PadRight((texto.Length + 3) / 4 * 4, '='));
 }

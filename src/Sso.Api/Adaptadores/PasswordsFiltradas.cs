@@ -18,7 +18,9 @@ public class PasswordsFiltradas(HttpClient http, ILogger<PasswordsFiltradas> log
         try
         {
             var respuesta = await http.GetStringAsync("range/" + hash[..5], ct);
-            return respuesta.Split('\n').Select(l => l.Trim().Split(':'))
+            return respuesta
+                .Split('\n')
+                .Select(l => l.Trim().Split(':'))
                 .Any(p => p.Length == 2 && p[0].Equals(hash[5..], StringComparison.OrdinalIgnoreCase) && p[1] != "0"); // 0 = relleno.
         }
         catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))

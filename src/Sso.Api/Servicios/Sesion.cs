@@ -1,8 +1,8 @@
 using System.Security.Claims;
-using Sso.Domain;
-using Sso.Application;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Sso.Application;
+using Sso.Domain;
 
 namespace Sso.Api.Servicios;
 
@@ -23,14 +23,17 @@ public static class Sesion
     public static ClaimsPrincipal CrearPrincipal(Usuario usuario, SesionUsuario sesion)
     {
         var identidad = new ClaimsIdentity(
-        [
-            new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()),
-            new(ClaimTypes.Name, usuario.NombreUsuario.Valor),
-            new(ClaimTypes.Role, usuario.Rol.Codigo.ToString()),
-            new(ClaimSello, usuario.SecurityStamp.ToString()),
-            new(ClaimSesion, sesion.Guid.ToString())
-        ], Esquema);
-        if (sesion.Mfa) identidad.AddClaim(new(ClaimMfa, "1"));
+            [
+                new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()),
+                new(ClaimTypes.Name, usuario.NombreUsuario.Valor),
+                new(ClaimTypes.Role, usuario.Rol.Codigo.ToString()),
+                new(ClaimSello, usuario.SecurityStamp.ToString()),
+                new(ClaimSesion, sesion.Guid.ToString()),
+            ],
+            Esquema
+        );
+        if (sesion.Mfa)
+            identidad.AddClaim(new(ClaimMfa, "1"));
         return new ClaimsPrincipal(identidad);
     }
 
@@ -44,30 +47,53 @@ public static class Sesion
     }
 
     public static Task IniciarPendienteAsync(this HttpContext http, Usuario usuario) =>
-        http.SignInAsync(EsquemaPendiente, new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()),
-            new(ClaimSello, usuario.SecurityStamp.ToString())
-        ], EsquemaPendiente)));
+        http.SignInAsync(
+            EsquemaPendiente,
+            new ClaimsPrincipal(
+                new ClaimsIdentity(
+                    [new(ClaimTypes.NameIdentifier, usuario.Guid.ToString()), new(ClaimSello, usuario.SecurityStamp.ToString())],
+                    EsquemaPendiente
+                )
+            )
+        );
 
     /// <summary>Usuario que ya acertó la contraseña y está en el segundo paso.</summary>
     public static async Task<Usuario?> ObtenerPendienteAsync(this HttpContext http)
     {
         var principal = (await http.AuthenticateAsync(EsquemaPendiente)).Principal;
-        return await http.RequestServices.GetRequiredService<Sesiones>()
-            .ObtenerPendienteAsync(principal?.FindFirstValue(ClaimTypes.NameIdentifier), principal?.FindFirstValue(ClaimSello), http.RequestAborted);
+        return await http
+            .RequestServices.GetRequiredService<Sesiones>()
+            .ObtenerPendienteAsync(
+                principal?.FindFirstValue(ClaimTypes.NameIdentifier),
+                principal?.FindFirstValue(ClaimSello),
+                http.RequestAborted
+            );
     }
 
-    public static Task<SesionValida?> ObtenerSesionAsync(this Sesiones sesiones, ClaimsPrincipal? principal, CancellationToken ct = default) =>
-        sesiones.ValidarAsync(principal?.FindFirstValue(ClaimTypes.NameIdentifier), principal?.FindFirstValue(ClaimSello),
-            principal?.FindFirstValue(ClaimSesion), SesionUsuario.VigenciaWeb, ct);
+    public static Task<SesionValida?> ObtenerSesionAsync(
+        this Sesiones sesiones,
+        ClaimsPrincipal? principal,
+        CancellationToken ct = default
+    ) =>
+        sesiones.ValidarAsync(
+            principal?.FindFirstValue(ClaimTypes.NameIdentifier),
+            principal?.FindFirstValue(ClaimSello),
+            principal?.FindFirstValue(ClaimSesion),
+            SesionUsuario.VigenciaWeb,
+            ct
+        );
 
     /// <summary>Cierra la sesión actual y, con ella, los tokens que se emitieron a partir de ella.</summary>
     public static async Task CerrarAsync(this HttpContext http)
     {
         var principal = (await http.AuthenticateAsync(Esquema)).Principal;
-        if (Guid.TryParse(principal?.FindFirstValue(ClaimSesion), out var sesion) && Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var usuario))
-            await http.RequestServices.GetRequiredService<Sesiones>().CerrarAsync(sesion, usuario, ContextoHttp.Web(http), http.RequestAborted);
+        if (
+            Guid.TryParse(principal?.FindFirstValue(ClaimSesion), out var sesion)
+            && Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var usuario)
+        )
+            await http
+                .RequestServices.GetRequiredService<Sesiones>()
+                .CerrarAsync(sesion, usuario, ContextoHttp.Web(http), http.RequestAborted);
         await http.SignOutAsync(Esquema);
     }
 
