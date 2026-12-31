@@ -28,7 +28,7 @@ public class EmpresasModel(AdministrarEmpresas casos) : PaginaAdmin
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        (Error, var guid) = await casos.CrearAsync(RazonSocial ?? "", IdentificadorFiscal, Matriz, Admin, Contexto, ct);
+        (Error, var guid) = await casos.CrearAsync(RazonSocial ?? "", IdentificadorFiscal, Matriz, Actor, ct);
         if (Error is null) return RedirectToPage("Empresa", new { guid });
         await OnGetAsync(ct);
         return Page();

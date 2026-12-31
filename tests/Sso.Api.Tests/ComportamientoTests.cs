@@ -13,13 +13,15 @@ namespace Sso.Api.Tests;
 /// <summary>Lo que ocurre si algo se rompe a mitad.</summary>
 public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
 {
+    private static readonly ContextoAcceso Casa = new(TipoSesion.Web, null, "10.0.0.1", "10.0.0.0/24", null, null);
+
     /// <summary>Como el de verdad, pero la conexión se corta al revocar.</summary>
     private sealed class TokensQueFallan(SsoDbContext db) : TokenRepository(db), ITokenRepository
     {
         Task<int> ITokenRepository.RevocarTodosAsync(Guid usuario, CancellationToken ct) => throw new IOException("Se ha cortado.");
     }
 
-    private async Task<(Guid Usuario, Guid Admin)> CuentasAsync() => ((await sso.LeerAsync(await sso.RegistrarAsync())).Guid, (await sso.LeerAsync("admin")).Guid);
+    private async Task<(Guid Usuario, Actor Admin)> CuentasAsync() => ((await sso.LeerAsync(await sso.RegistrarAsync())).Guid, new((await sso.LeerAsync("admin")).Guid, Casa));
 
     private async Task<int> EventosAsync(Guid usuario, string detalle)
     {
@@ -33,13 +35,13 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
         var (usuario, admin) = await CuentasAsync();
         using var roto = sso.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<ITokenRepository, TokensQueFallan>()));
         await using (var ambito = roto.Services.CreateAsyncScope())
-            await Assert.ThrowsAsync<IOException>(() => ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin.ToString()));
+            await Assert.ThrowsAsync<IOException>(() => ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin));
         await using (var db = sso.CrearContexto()) Assert.False((await db.Usuarios.SingleAsync(u => u.Guid == usuario)).Blocked);
         Assert.Equal(0, await EventosAsync(usuario, "bloquear"));
 
         await using (var ambito = sso.Services.CreateAsyncScope())
         {
-            Assert.True(await ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin.ToString()));
+            Assert.True(await ambito.ServiceProvider.GetRequiredService<AdministrarUsuarios>().BloquearAsync(usuario, admin));
             Assert.Null(await ambito.ServiceProvider.GetRequiredService<Auditoria>().BuscarAlteracionAsync());
         }
         await using (var db = sso.CrearContexto()) Assert.True((await db.Usuarios.SingleAsync(u => u.Guid == usuario)).Blocked);

@@ -8,9 +8,13 @@ public class Auditoria(IAuditoriaRepository repositorio, TimeProvider reloj)
 {
     /// <summary>Guarda también los cambios pendientes, en la misma transacción.</summary>
     internal Task RegistrarAsync(TipoEvento tipo, Guid? usuario, ContextoAcceso? contexto, string? detalle = null, ResultadoAcceso? resultado = null,
-        string? actor = null, CancellationToken ct = default) =>
+        Guid? actor = null, CancellationToken ct = default) =>
         repositorio.RegistrarAsync(new EventoAuditoria(tipo, usuario, reloj.Ahora(), contexto?.Ip, contexto?.UserAgent, detalle, resultado,
-            Guid.TryParse(actor, out var guid) ? guid : null), ct);
+            actor), ct);
+
+    /// <summary>Lo que hace un administrador.</summary>
+    internal Task RegistrarAsync(TipoEvento tipo, Guid? usuario, Actor actor, string detalle, CancellationToken ct) =>
+        RegistrarAsync(tipo, usuario, actor.Contexto, detalle, actor: actor.Guid, ct: ct);
 
     public Task<IReadOnlyList<EventoAuditoria>> UltimosAsync(Guid? usuario, int cantidad, long? antesDe = null, CancellationToken ct = default) =>
         repositorio.UltimosAsync(usuario, cantidad, antesDe, ct);

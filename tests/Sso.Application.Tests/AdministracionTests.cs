@@ -39,32 +39,32 @@ public class AdministracionTests
 
     private AdministrarEmpresas Empresas => _servicios.GetRequiredService<AdministrarEmpresas>();
     private AdministrarUsuarios Usuarios => _servicios.GetRequiredService<AdministrarUsuarios>();
-    private static string Id(Usuario usuario) => usuario.Guid.ToString();
+    private static Actor Por(Usuario usuario) => new(usuario.Guid, Casa);
 
     [Fact]
     public async Task Cada_administrador_ve_solo_sus_ramas()
     {
-        Assert.Equal(["Este", "Grupo", "Logística", "Sur"], (await Empresas.ListarAsync(Id(_admin))).Select(e => e.RazonSocial));
-        Assert.Equal(["Logística", "Sur"], (await Empresas.ListarAsync(Id(_delSur))).Select(e => e.RazonSocial));
-        foreach (var nadie in new[] { Id(_ana), "admin", null }) Assert.Empty(await Empresas.ListarAsync(nadie));
-        Assert.Equal(["ana", "jefe"], (await Usuarios.BuscarAsync(null, Id(_delSur))).Select(u => u.NombreUsuario.Valor).Order());
-        Assert.NotNull(await Usuarios.FichaAsync(_ana.Guid, Id(_delSur)));
-        Assert.Null(await Usuarios.FichaAsync(_luis.Guid, Id(_delSur)));
-        Assert.Null(await Empresas.FichaAsync(_este.Guid, Id(_delSur)));
+        Assert.Equal(["Este", "Grupo", "Logística", "Sur"], (await Empresas.ListarAsync(_admin.Guid)).Select(e => e.RazonSocial));
+        Assert.Equal(["Logística", "Sur"], (await Empresas.ListarAsync(_delSur.Guid)).Select(e => e.RazonSocial));
+        foreach (var nadie in new[] { _ana.Guid, Guid.NewGuid() }) Assert.Empty(await Empresas.ListarAsync(nadie));
+        Assert.Equal(["ana", "jefe"], (await Usuarios.BuscarAsync(null, _delSur.Guid)).Select(u => u.NombreUsuario.Valor).Order());
+        Assert.NotNull(await Usuarios.FichaAsync(_ana.Guid, _delSur.Guid));
+        Assert.Null(await Usuarios.FichaAsync(_luis.Guid, _delSur.Guid));
+        Assert.Null(await Empresas.FichaAsync(_este.Guid, _delSur.Guid));
     }
 
     [Fact]
     public async Task Fuera_de_su_rama_no_se_puede_cambiar_nada()
     {
-        var jefe = Id(_delSur);
+        var jefe = Por(_delSur);
         Assert.False(await Usuarios.BloquearAsync(_luis.Guid, jefe));
         Assert.False(await Usuarios.BloquearAsync(_admin.Guid, jefe));
         Assert.True(await Usuarios.BloquearAsync(_ana.Guid, jefe));
-        Assert.Contains("no existe", (await Empresas.CambiarAsync(_este.Guid, "X", null, jefe, Casa)).Error);
-        Assert.Contains("no existe", (await Empresas.HabilitarAsync(_grupo.Guid, false, jefe, Casa)).Error);
-        Assert.Contains("no existe", (await Empresas.CrearAsync("X", null, _este.Guid, jefe, Casa)).Error);
-        Assert.Contains("Elige", (await Empresas.CrearAsync("X", null, null, jefe, Casa)).Error);
-        Assert.Contains("no existe", (await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [_falsos.Organizacion.Aplicaciones[0].Guid], jefe, Casa)).Error);
+        Assert.Contains("no existe", (await Empresas.CambiarAsync(_este.Guid, "X", null, jefe)).Error);
+        Assert.Contains("no existe", (await Empresas.HabilitarAsync(_grupo.Guid, false, jefe)).Error);
+        Assert.Contains("no existe", (await Empresas.CrearAsync("X", null, _este.Guid, jefe)).Error);
+        Assert.Contains("Elige", (await Empresas.CrearAsync("X", null, null, jefe)).Error);
+        Assert.Contains("no existe", (await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [_falsos.Organizacion.Aplicaciones[0].Guid], jefe)).Error);
         Assert.Equal((false, false, 4), (_luis.Blocked, _admin.Blocked, _falsos.Organizacion.Empresas.Count));
         Assert.Empty(_falsos.Organizacion.Asignaciones);
     }
@@ -72,22 +72,22 @@ public class AdministracionTests
     [Fact]
     public async Task Una_filial_nueva_cuelga_de_su_matriz_y_queda_auditada()
     {
-        var (error, guid) = await Empresas.CrearAsync(" Talleres ", "b-1234567", _logistica.Guid, Id(_delSur), Casa);
+        var (error, guid) = await Empresas.CrearAsync(" Talleres ", "b-1234567", _logistica.Guid, Por(_delSur));
         Assert.Null(error);
         var nueva = _falsos.Organizacion.Empresas.Single(e => e.Guid == guid);
         Assert.Equal(("Talleres", "B1234567", _logistica.ObjetoGuid), (nueva.RazonSocial, nueva.IdentificadorFiscal!.Valor, nueva.Objeto.PadreGuid));
         var evento = _falsos.Eventos[^1];
         Assert.Equal((TipoEvento.AdministracionEmpresa, _delSur.Guid), (evento.Tipo, evento.ActorGuid));
-        Assert.NotNull((await Empresas.CrearAsync("Otra", "B1234567", null, Id(_admin), Casa)).Error);
+        Assert.NotNull((await Empresas.CrearAsync("Otra", "B1234567", null, Por(_admin))).Error);
     }
 
     [Fact]
     public async Task Mover_exige_administrar_el_origen_y_el_destino()
     {
-        Assert.Contains("matriz", (await Empresas.MoverAsync(_sur.Guid, _logistica.Guid, Id(_delSur), Casa)).Error); // Se saldría de Grupo.
-        Assert.Contains("no existe", (await Empresas.MoverAsync(_logistica.Guid, _este.Guid, Id(_delSur), Casa)).Error);
-        Assert.NotNull((await Empresas.MoverAsync(_grupo.Guid, _logistica.Guid, Id(_admin), Casa)).Error); // Ciclo.
-        Assert.Null((await Empresas.MoverAsync(_logistica.Guid, _este.Guid, Id(_admin), Casa)).Error);
+        Assert.Contains("matriz", (await Empresas.MoverAsync(_sur.Guid, _logistica.Guid, Por(_delSur))).Error); // Se saldría de Grupo.
+        Assert.Contains("no existe", (await Empresas.MoverAsync(_logistica.Guid, _este.Guid, Por(_delSur))).Error);
+        Assert.NotNull((await Empresas.MoverAsync(_grupo.Guid, _logistica.Guid, Por(_admin))).Error); // Ciclo.
+        Assert.Null((await Empresas.MoverAsync(_logistica.Guid, _este.Guid, Por(_admin))).Error);
         Assert.True(_ana.Objeto.EstaEn(_este.ObjetoGuid));
         Assert.Equal(4, _falsos.Organizacion.Bloqueos);
     }
@@ -95,10 +95,10 @@ public class AdministracionTests
     [Fact]
     public async Task Deshabilitar_una_empresa_deja_fuera_a_su_rama_pero_no_a_quien_lo_hace()
     {
-        Assert.Contains("dependes", (await Empresas.HabilitarAsync(_sur.Guid, false, Id(_delSur), Casa)).Error);
-        Assert.Null((await Empresas.HabilitarAsync(_sur.Guid, false, Id(_admin), Casa)).Error);
+        Assert.Contains("dependes", (await Empresas.HabilitarAsync(_sur.Guid, false, Por(_delSur))).Error);
+        Assert.Null((await Empresas.HabilitarAsync(_sur.Guid, false, Por(_admin))).Error);
         Assert.Equal((false, true), (_ana.PuedeUsarTokens, _luis.PuedeUsarTokens));
-        Assert.Null((await Empresas.HabilitarAsync(_sur.Guid, true, Id(_admin), Casa)).Error);
+        Assert.Null((await Empresas.HabilitarAsync(_sur.Guid, true, Por(_admin))).Error);
         Assert.True(_ana.PuedeUsarTokens);
     }
 
@@ -106,17 +106,17 @@ public class AdministracionTests
     public async Task Las_filiales_no_heredan_las_aplicaciones_de_la_matriz()
     {
         var (org, acceso) = (_falsos.Organizacion, _servicios.GetRequiredService<AccesoAplicaciones>());
-        Assert.Null((await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [org.Aplicaciones[0].Guid, Guid.NewGuid()], Id(_admin), Casa)).Error);
+        Assert.Null((await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [org.Aplicaciones[0].Guid, Guid.NewGuid()], Por(_admin))).Error);
         Assert.Equal(_sur, await acceso.EmpresaConAccesoAsync(_delSur, "api"));
         Assert.Null(await acceso.EmpresaConAccesoAsync(_ana, "api"));
         Assert.Null(await acceso.EmpresaConAccesoAsync(_delSur, "otra"));
 
         var asignacion = Assert.Single(org.Asignaciones);
-        await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [org.Aplicaciones[0].Guid], Id(_admin), Casa);
+        await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [org.Aplicaciones[0].Guid], Por(_admin));
         Assert.Same(asignacion, Assert.Single(org.Asignaciones)); // Conserva desde cuándo la tiene.
         org.Aplicaciones[0].Deshabilitar();
         Assert.Null(await acceso.EmpresaConAccesoAsync(_delSur, "api"));
-        await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [], Id(_admin), Casa);
+        await Empresas.EstablecerAplicacionesAsync(_sur.Guid, [], Por(_admin));
         Assert.Empty(org.Asignaciones);
     }
 
@@ -127,40 +127,40 @@ public class AdministracionTests
         _ana.EstablecerPassword(_falsos.Hash("clave"), _reloj.Momento.UtcDateTime, TimeSpan.FromDays(1));
         Assert.Equal(ResultadoAcceso.AplicacionNoAsignada, (await EntrarAsync()).Estado);
         Assert.Empty(_falsos.Sesiones);
-        await Empresas.EstablecerAplicacionesAsync(_logistica.Guid, [_falsos.Organizacion.Aplicaciones[0].Guid], Id(_admin), Casa);
+        await Empresas.EstablecerAplicacionesAsync(_logistica.Guid, [_falsos.Organizacion.Aplicaciones[0].Guid], Por(_admin));
         Assert.Equal(ResultadoAcceso.Permitido, (await EntrarAsync()).Estado);
     }
 
     [Fact]
     public async Task Nadie_da_mas_permisos_de_los_que_tiene()
     {
-        var jefe = Id(_delSur);
-        Assert.Contains("más permisos", await Usuarios.AsignarRolesAsync(_ana.Guid, CodigoRol.Admin, [], jefe, Casa));
-        Assert.Null(await Usuarios.AsignarRolesAsync(_ana.Guid, CodigoRol.AdminEmpresa, [Guid.NewGuid()], jefe, Casa));
+        var jefe = Por(_delSur);
+        Assert.Contains("más permisos", await Usuarios.AsignarRolesAsync(_ana.Guid, CodigoRol.Admin, [], jefe));
+        Assert.Null(await Usuarios.AsignarRolesAsync(_ana.Guid, CodigoRol.AdminEmpresa, [Guid.NewGuid()], jefe));
         Assert.Equal((CodigoRol.AdminEmpresa, "rol: AdminEmpresa"), (_ana.Rol.Codigo, _falsos.Eventos[^1].Detalle)); // Los roles de aplicaciones no los toca.
-        Assert.Contains("no existe", await Usuarios.AsignarEmpresaAsync(_ana.Guid, _este.Guid, jefe, Casa));
-        Assert.Contains("no existe", await Usuarios.AsignarEmpresaAsync(_luis.Guid, _sur.Guid, jefe, Casa));
-        Assert.Null(await Usuarios.AsignarEmpresaAsync(_ana.Guid, _sur.Guid, jefe, Casa));
+        Assert.Contains("no existe", await Usuarios.AsignarEmpresaAsync(_ana.Guid, _este.Guid, jefe));
+        Assert.Contains("no existe", await Usuarios.AsignarEmpresaAsync(_luis.Guid, _sur.Guid, jefe));
+        Assert.Null(await Usuarios.AsignarEmpresaAsync(_ana.Guid, _sur.Guid, jefe));
         Assert.Equal(_sur.ObjetoGuid, _ana.Objeto.PadreGuid);
     }
 
     [Fact]
     public async Task Un_acceso_a_otra_empresa_vale_hasta_que_caduca_o_se_retira()
     {
-        var (admin, hasta) = (Id(_admin), _reloj.Momento.UtcDateTime.AddDays(1));
-        Assert.Contains("ningún permiso", await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.Usuario, null, admin, Casa));
-        Assert.NotNull(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.Admin, null, admin, Casa));
-        Assert.Contains("no existe", await Usuarios.ConcederAccesoAsync(_ana.Guid, _este.Guid, CodigoRol.AdminEmpresa, null, Id(_delSur), Casa));
+        var (admin, hasta) = (Por(_admin), _reloj.Momento.UtcDateTime.AddDays(1));
+        Assert.Contains("ningún permiso", await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.Usuario, null, admin));
+        Assert.NotNull(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.Admin, null, admin));
+        Assert.Contains("no existe", await Usuarios.ConcederAccesoAsync(_ana.Guid, _este.Guid, CodigoRol.AdminEmpresa, null, Por(_delSur)));
 
-        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, null, admin, Casa));
-        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, hasta, admin, Casa));
+        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, null, admin));
+        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, hasta, admin));
         var acceso = Assert.Single(_falsos.Organizacion.Accesos); // Conceder otra vez sustituye al anterior.
-        Assert.Equal(["Logística", "Sur"], (await Empresas.ListarAsync(Id(_luis))).Select(e => e.RazonSocial));
+        Assert.Equal(["Logística", "Sur"], (await Empresas.ListarAsync(_luis.Guid)).Select(e => e.RazonSocial));
         _reloj.Momento = hasta;
-        Assert.Empty(await Empresas.ListarAsync(Id(_luis)));
+        Assert.Empty(await Empresas.ListarAsync(_luis.Guid));
 
-        Assert.False(await Usuarios.RetirarAccesoAsync(_ana.Guid, acceso.Guid, admin, Casa)); // No es suyo.
-        Assert.True(await Usuarios.RetirarAccesoAsync(_luis.Guid, acceso.Guid, admin, Casa));
+        Assert.False(await Usuarios.RetirarAccesoAsync(_ana.Guid, acceso.Guid, admin)); // No es suyo.
+        Assert.True(await Usuarios.RetirarAccesoAsync(_luis.Guid, acceso.Guid, admin));
         Assert.Empty(_falsos.Organizacion.Accesos);
     }
 
@@ -171,7 +171,7 @@ public class AdministracionTests
         Task<ResultadoLogin> EntrarAsync() => _servicios.GetRequiredService<IniciarSesion>().ConPasswordAsync("luis", "clave", Casa);
         Assert.Equal(ResultadoAcceso.Permitido, (await EntrarAsync()).Estado);
         var hasta = _reloj.Momento.UtcDateTime.AddDays(1);
-        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, hasta, Id(_admin), Casa));
+        Assert.Null(await Usuarios.ConcederAccesoAsync(_luis.Guid, _sur.Guid, CodigoRol.AdminEmpresa, hasta, Por(_admin)));
         Assert.Equal(ResultadoAcceso.MfaPorActivar, (await EntrarAsync()).Estado);
 
         var mfa = _servicios.GetRequiredService<GestionMfa>();

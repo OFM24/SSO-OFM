@@ -15,7 +15,7 @@ public class CasosDeUsoTests
 
     public CasosDeUsoTests() => _servicios = _falsos.Servicios(_reloj);
 
-    private string Admin => _falsos.Admin.Guid.ToString();
+    private Actor Admin => new(_falsos.Admin.Guid, Casa);
     private T Caso<T>() where T : notnull => _servicios.GetRequiredService<T>();
     private Task<ResultadoLogin> LoginAsync(string password = Password, string? otp = null, ContextoAcceso? desde = null) =>
         Caso<IniciarSesion>().ConPasswordAsync("ana", password, desde ?? Casa, otp);
@@ -29,7 +29,7 @@ public class CasosDeUsoTests
         Assert.Null(usuario.Objeto.EmpresaMasCercana); // Lo que escribe al registrarse no le da entrada a ninguna.
         var empresa = _falsos.Organizacion.Crear("Acme");
         _falsos.Organizacion.Asignar(new EmpresaAplicacion(empresa.Guid, _falsos.Organizacion.Aplicaciones[0].Guid, _reloj.Momento.UtcDateTime));
-        Assert.Null(await Caso<AdministrarUsuarios>().AsignarEmpresaAsync(usuario.Guid, empresa.Guid, Admin, Casa));
+        Assert.Null(await Caso<AdministrarUsuarios>().AsignarEmpresaAsync(usuario.Guid, empresa.Guid, Admin));
         Assert.True(await Caso<AdministrarUsuarios>().VerificarAsync(usuario.Guid, Admin));
         _falsos.Eventos.Clear();
         return usuario;
@@ -255,11 +255,11 @@ public class CasosDeUsoTests
     {
         var usuario = await CrearAsync();
         var casos = Caso<AdministrarUsuarios>();
-        Assert.Contains("propio", await casos.AsignarRolesAsync(_falsos.Admin.Guid, CodigoRol.Usuario, [], Admin, Casa));
-        foreach (var nadie in new[] { usuario.Guid.ToString(), "otro", null })
-            Assert.Contains("no existe", await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [], nadie, Casa));
+        Assert.Contains("propio", await casos.AsignarRolesAsync(_falsos.Admin.Guid, CodigoRol.Usuario, [], Admin));
+        foreach (var nadie in new[] { usuario.Guid, Guid.NewGuid() })
+            Assert.Contains("no existe", await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [], new(nadie, Casa)));
         _falsos.RolesApp.Add(new RolAplicacion("crm", "editor"));
-        Assert.Null(await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [_falsos.RolesApp[0].Guid], Admin, Casa));
+        Assert.Null(await casos.AsignarRolesAsync(usuario.Guid, CodigoRol.Admin, [_falsos.RolesApp[0].Guid], Admin));
         Assert.Equal(CodigoRol.Admin, usuario.Rol.Codigo);
         var evento = _falsos.Eventos[^1];
         Assert.Equal((TipoEvento.AdministracionUsuario, "rol: Admin; en aplicaciones: crm/editor"), (evento.Tipo, evento.Detalle));
@@ -278,7 +278,7 @@ public class CasosDeUsoTests
     [InlineData("/callback", false)]
     public async Task Solo_se_registran_URL_de_vuelta_seguras(string uri, bool valida)
     {
-        var (error, secreto) = await Caso<AdministrarAplicaciones>().GuardarAsync(new() { ClientId = "spa", Nombre = "SPA", RedirectUris = [uri] }, nueva: true, "admin", Casa);
+        var (error, secreto) = await Caso<AdministrarAplicaciones>().GuardarAsync(new() { ClientId = "spa", Nombre = "SPA", RedirectUris = [uri] }, nueva: true, Admin);
         Assert.Equal((valida, null), (error is null, secreto));
         Assert.Equal(valida, _falsos.Aplicaciones.Any(a => a.ClientId == "spa"));
     }
@@ -288,12 +288,12 @@ public class CasosDeUsoTests
     {
         var casos = Caso<AdministrarAplicaciones>();
         var app = new DatosCliente { ClientId = "servidor", Nombre = "Servidor", Confidencial = true };
-        Assert.Equal(43, (await casos.GuardarAsync(app, true, "admin", Casa)).Secreto!.Length); // 256 bits.
-        Assert.Equal((null, null), await casos.GuardarAsync(app with { Nombre = "Otro" }, false, "admin", Casa));
-        Assert.Contains("Ya existe", (await casos.GuardarAsync(app, true, "admin", Casa)).Error);
-        Assert.Contains("no es una API", (await casos.GuardarAsync(app with { Audiencias = ["servidor"] }, false, "admin", Casa)).Error);
-        Assert.Contains("configuración", (await casos.GuardarAsync(app with { ClientId = "api" }, false, "admin", Casa)).Error);
-        Assert.False(await casos.BorrarAsync("api", "admin", Casa));
-        Assert.Contains("secreto", (await casos.GuardarAsync(new() { ClientId = "x", Nombre = "X", Introspeccion = true }, true, "admin", Casa)).Error);
+        Assert.Equal(43, (await casos.GuardarAsync(app, true, Admin)).Secreto!.Length); // 256 bits.
+        Assert.Equal((null, null), await casos.GuardarAsync(app with { Nombre = "Otro" }, false, Admin));
+        Assert.Contains("Ya existe", (await casos.GuardarAsync(app, true, Admin)).Error);
+        Assert.Contains("no es una API", (await casos.GuardarAsync(app with { Audiencias = ["servidor"] }, false, Admin)).Error);
+        Assert.Contains("configuración", (await casos.GuardarAsync(app with { ClientId = "api" }, false, Admin)).Error);
+        Assert.False(await casos.BorrarAsync("api", Admin));
+        Assert.Contains("secreto", (await casos.GuardarAsync(new() { ClientId = "x", Nombre = "X", Introspeccion = true }, true, Admin)).Error);
     }
 }

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,7 +10,7 @@ namespace Sso.Api.Pages.Cuenta;
 public class AplicacionesModel(Consentimientos consentimientos, Auditoria auditoria) : PageModel
 {
     public IReadOnlyList<Consentimiento> Lista { get; private set; } = [];
-    private Guid Usuario => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Guid Usuario => User.UsuarioGuid();
 
     public async Task OnGetAsync(CancellationToken ct) => Lista = await consentimientos.ListarAsync(Usuario, ct);
 

@@ -29,15 +29,15 @@ public class EmpresaModel(AdministrarEmpresas casos) : PaginaAdmin
     }
 
     public async Task<IActionResult> OnPostCambiarAsync(CancellationToken ct) =>
-        await ResponderAsync(await casos.CambiarAsync(Guid, RazonSocial ?? "", IdentificadorFiscal, Admin, Contexto, ct), ct);
+        await ResponderAsync(await casos.CambiarAsync(Guid, RazonSocial ?? "", IdentificadorFiscal, Actor, ct), ct);
 
-    public async Task<IActionResult> OnPostMoverAsync(CancellationToken ct) => await ResponderAsync(await casos.MoverAsync(Guid, Matriz, Admin, Contexto, ct), ct);
+    public async Task<IActionResult> OnPostMoverAsync(CancellationToken ct) => await ResponderAsync(await casos.MoverAsync(Guid, Matriz, Actor, ct), ct);
 
     public async Task<IActionResult> OnPostHabilitarAsync(bool habilitar, CancellationToken ct) =>
-        await ResponderAsync(await casos.HabilitarAsync(Guid, habilitar, Admin, Contexto, ct), ct);
+        await ResponderAsync(await casos.HabilitarAsync(Guid, habilitar, Actor, ct), ct);
 
     public async Task<IActionResult> OnPostAplicacionesAsync(CancellationToken ct) =>
-        await ResponderAsync(await casos.EstablecerAplicacionesAsync(Guid, Aplicaciones, Admin, Contexto, ct), ct);
+        await ResponderAsync(await casos.EstablecerAplicacionesAsync(Guid, Aplicaciones, Actor, ct), ct);
 
     private async Task<IActionResult> ResponderAsync((string? Error, Guid) resultado, CancellationToken ct)
     {

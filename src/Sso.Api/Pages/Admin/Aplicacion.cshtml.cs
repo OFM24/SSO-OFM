@@ -1,16 +1,13 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
-using Sso.Api.Servicios;
 using Sso.Application;
 using Sso.Domain;
 
 namespace Sso.Api.Pages.Admin;
 
 [Authorize(nameof(Permiso.GestionarAplicaciones))]
-public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions> opciones) : PageModel
+public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions> opciones) : PaginaAdmin
 {
     /// <summary>client_id que se está viendo; nulo al registrar una nueva.</summary>
     [BindProperty(SupportsGet = true)] public string? Id { get; set; }
@@ -36,8 +33,6 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
     public IReadOnlyList<ClienteOidc> Apis { get; private set; } = [];
     public bool Habilitada { get; private set; }
     public IReadOnlyList<RolAplicacion> Roles { get; private set; } = [];
-    private string? Admin => User.FindFirstValue(ClaimTypes.NameIdentifier);
-    private ContextoAcceso Contexto => ContextoHttp.Web(HttpContext);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -57,7 +52,7 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
             InicioUri = string.IsNullOrWhiteSpace(InicioUri) ? null : InicioUri.Trim(), ExigeRol = ExigeRol, Scopes = Scopes, Audiencias = Audiencias
         };
         if (aplicacion.LogoutUri is not null && opciones.Value.Issuer is null) Error = "Para avisar del cierre de sesión hay que definir Sso:Issuer.";
-        else (Error, Secreto) = await casos.GuardarAsync(aplicacion, nueva: Id is null, Admin, Contexto, ct);
+        else (Error, Secreto) = await casos.GuardarAsync(aplicacion, nueva: Id is null, Actor, ct);
         if (Error is not null)
         {
             await CargarListasAsync(ct);
@@ -69,31 +64,31 @@ public class AplicacionModel(AdministrarAplicaciones casos, IOptions<SsoOptions>
 
     public async Task<IActionResult> OnPostHabilitarAsync(bool habilitar, CancellationToken ct)
     {
-        await casos.HabilitarAsync(Id ?? "", habilitar, Admin, Contexto, ct);
+        await casos.HabilitarAsync(Id ?? "", habilitar, Actor, ct);
         return RedirectToPage(new { Id });
     }
 
     public async Task<IActionResult> OnPostRenovarSecretoAsync(CancellationToken ct)
     {
-        Secreto = await casos.RenovarSecretoAsync(Id ?? "", Admin, Contexto, ct);
+        Secreto = await casos.RenovarSecretoAsync(Id ?? "", Actor, ct);
         return await MostrarAsync(ct);
     }
 
     public async Task<IActionResult> OnPostBorrarAsync(CancellationToken ct)
     {
-        await casos.BorrarAsync(Id ?? "", Admin, Contexto, ct);
+        await casos.BorrarAsync(Id ?? "", Actor, ct);
         return RedirectToPage("Aplicaciones", new { Id = (string?)null });
     }
 
     public async Task<IActionResult> OnPostCrearRolAsync(CancellationToken ct)
     {
-        Error = await casos.CrearRolAsync(Id ?? "", NombreRol ?? "", Admin, Contexto, ct);
+        Error = await casos.CrearRolAsync(Id ?? "", NombreRol ?? "", Actor, ct);
         return Error is null ? RedirectToPage(new { Id }) : await MostrarAsync(ct);
     }
 
     public async Task<IActionResult> OnPostBorrarRolAsync(Guid rol, CancellationToken ct)
     {
-        await casos.BorrarRolAsync(Id ?? "", rol, Admin, Contexto, ct);
+        await casos.BorrarRolAsync(Id ?? "", rol, Actor, ct);
         return RedirectToPage(new { Id });
     }
 

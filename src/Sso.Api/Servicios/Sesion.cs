@@ -34,6 +34,9 @@ public static class Sesion
         return new ClaimsPrincipal(identidad);
     }
 
+    /// <summary>GUID de quien tiene la sesión abierta. Solo para lo que la exige.</summary>
+    public static Guid UsuarioGuid(this ClaimsPrincipal principal) => Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
     public static async Task IniciarAsync(this HttpContext http, Usuario usuario, SesionUsuario sesion)
     {
         await http.SignOutAsync(EsquemaPendiente);

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Sso.Api.Servicios;
 using Sso.Application;
 using Sso.Domain;
@@ -17,14 +16,14 @@ public static class AdminEndpoints
                 ? await siguiente(contexto)
                 : Results.BadRequest("Falta la cabecera X-Requested-With."));
 
-        Mapear(grupo, "verificar", (casos, guid, admin, desde, ct) => casos.VerificarAsync(guid, admin, desde, ct));
-        Mapear(grupo, "bloquear", (casos, guid, admin, desde, ct) => casos.BloquearAsync(guid, admin, desde, ct));
-        Mapear(grupo, "desbloquear", (casos, guid, admin, desde, ct) => casos.DesbloquearAsync(guid, admin, desde, ct));
-        Mapear(grupo, "revocar-tokens", (casos, guid, admin, desde, ct) => casos.RevocarTokensAsync(guid, admin, desde, ct));
-        Mapear(grupo, "restablecer-mfa", (casos, guid, admin, desde, ct) => casos.RestablecerMfaAsync(guid, admin, desde, ct));
+        Mapear(grupo, "verificar", (casos, guid, actor, ct) => casos.VerificarAsync(guid, actor, ct));
+        Mapear(grupo, "bloquear", (casos, guid, actor, ct) => casos.BloquearAsync(guid, actor, ct));
+        Mapear(grupo, "desbloquear", (casos, guid, actor, ct) => casos.DesbloquearAsync(guid, actor, ct));
+        Mapear(grupo, "revocar-tokens", (casos, guid, actor, ct) => casos.RevocarTokensAsync(guid, actor, ct));
+        Mapear(grupo, "restablecer-mfa", (casos, guid, actor, ct) => casos.RestablecerMfaAsync(guid, actor, ct));
     }
 
-    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<AdministrarUsuarios, Guid, string?, ContextoAcceso, CancellationToken, Task<bool>> caso) =>
+    private static void Mapear(RouteGroupBuilder grupo, string accion, Func<AdministrarUsuarios, Guid, Actor, CancellationToken, Task<bool>> caso) =>
         grupo.MapPost("/" + accion, async (Guid guid, HttpContext http, AdministrarUsuarios casos) =>
-            await caso(casos, guid, http.User.FindFirstValue(ClaimTypes.NameIdentifier), ContextoHttp.Web(http), http.RequestAborted) ? Results.NoContent() : Results.NotFound());
+            await caso(casos, guid, ContextoHttp.Actor(http), http.RequestAborted) ? Results.NoContent() : Results.NotFound());
 }

@@ -36,25 +36,25 @@ public class UsuarioModel(AdministrarUsuarios casos, AdministrarAplicaciones apl
     {
         var hecho = accion switch
         {
-            "verificar" => await casos.VerificarAsync(Guid, Admin, Contexto, ct),
-            "bloquear" => await casos.BloquearAsync(Guid, Admin, Contexto, ct),
-            "desbloquear" => await casos.DesbloquearAsync(Guid, Admin, Contexto, ct),
-            "restablecer-mfa" => await casos.RestablecerMfaAsync(Guid, Admin, Contexto, ct),
-            "revocar-tokens" => await casos.RevocarTokensAsync(Guid, Admin, Contexto, ct),
+            "verificar" => await casos.VerificarAsync(Guid, Actor, ct),
+            "bloquear" => await casos.BloquearAsync(Guid, Actor, ct),
+            "desbloquear" => await casos.DesbloquearAsync(Guid, Actor, ct),
+            "restablecer-mfa" => await casos.RestablecerMfaAsync(Guid, Actor, ct),
+            "revocar-tokens" => await casos.RevocarTokensAsync(Guid, Actor, ct),
             _ => false
         };
         return hecho ? RedirectToPage(new { Guid }) : NotFound();
     }
 
-    public Task<IActionResult> OnPostRolesAsync(CancellationToken ct) => IntentarAsync(Rol is { } rol ? () => casos.AsignarRolesAsync(Guid, rol, RolesAplicacion, Admin, Contexto, ct) : null, ct);
+    public Task<IActionResult> OnPostRolesAsync(CancellationToken ct) => IntentarAsync(Rol is { } rol ? () => casos.AsignarRolesAsync(Guid, rol, RolesAplicacion, Actor, ct) : null, ct);
 
-    public Task<IActionResult> OnPostEmpresaAsync(CancellationToken ct) => IntentarAsync(() => casos.AsignarEmpresaAsync(Guid, Empresa, Admin, Contexto, ct), ct);
+    public Task<IActionResult> OnPostEmpresaAsync(CancellationToken ct) => IntentarAsync(() => casos.AsignarEmpresaAsync(Guid, Empresa, Actor, ct), ct);
 
     public Task<IActionResult> OnPostConcederAsync(CancellationToken ct) => IntentarAsync(Rol is { } rol
-        ? () => casos.ConcederAccesoAsync(Guid, Empresa, rol, Hasta?.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), Admin, Contexto, ct) : null, ct);
+        ? () => casos.ConcederAccesoAsync(Guid, Empresa, rol, Hasta?.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), Actor, ct) : null, ct);
 
     public async Task<IActionResult> OnPostRetirarAsync(Guid acceso, CancellationToken ct) =>
-        await casos.RetirarAccesoAsync(Guid, acceso, Admin, Contexto, ct) ? RedirectToPage(new { Guid }) : NotFound();
+        await casos.RetirarAccesoAsync(Guid, acceso, Actor, ct) ? RedirectToPage(new { Guid }) : NotFound();
 
     /// <param name="accion">Nulo si falta algún dato.</param>
     private async Task<IActionResult> IntentarAsync(Func<Task<string?>>? accion, CancellationToken ct)

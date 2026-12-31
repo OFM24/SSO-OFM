@@ -1,5 +1,6 @@
-using Sso.Domain;
 using Sso.Api.Proteccion;
+using Sso.Application;
+using Sso.Domain;
 
 namespace Sso.Api.Servicios;
 
@@ -20,6 +21,9 @@ public static class ContextoHttp
         });
         return Crear(http, TipoSesion.Web, null, dispositivo);
     }
+
+    /// <summary>El administrador que hace la petición, con su sesión abierta.</summary>
+    public static Actor Actor(HttpContext http) => new(http.User.UsuarioGuid(), Web(http));
 
     private static ContextoAcceso Crear(HttpContext http, TipoSesion tipo, string? cliente, Guid? dispositivo)
     {
