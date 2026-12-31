@@ -6,14 +6,15 @@ ADD https://github.com/OFM24/ArtifacrSQL-OFM.git#c48e382c589c9afa3368c5005e71353
 FROM scratch AS appconfig
 ADD https://github.com/OFM24/AppConfig-OFM.git#7075f646c9b3c4c8a6cae4292af741520e4ca3c0 /
 
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS compilacion
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS compilacion
 WORKDIR /repo
 COPY --from=artifacrsql / ArtifacrSQL-OFM/
 COPY --from=appconfig / AppConfig-OFM/
 COPY . SSO-OFM/
 RUN dotnet publish SSO-OFM/src/Sso.Api -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0
+# Sin consola, ni gestor de paquetes, ni herramientas: quien se cuele no encuentra nada con lo que seguir. «extra» trae las zonas horarias y los idiomas.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
 WORKDIR /app
 COPY --from=compilacion /app .
 USER $APP_UID

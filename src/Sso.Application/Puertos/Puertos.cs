@@ -52,4 +52,8 @@ public interface IDeteccionAtaques
 {
     /// <summary>Cuenta un fallo entre todas las instancias. Devuelve true cuando toca avisar de un ataque masivo.</summary>
     Task<bool> RegistrarFalloAsync();
+
+    /// <summary>Veces que esa cuenta se ha bloqueado por fallos en las últimas 24 horas, más o menos.</summary>
+    Task<int> BloqueosRecientesAsync(Guid usuario);
+    Task RegistrarBloqueoAsync(Guid usuario);
 }

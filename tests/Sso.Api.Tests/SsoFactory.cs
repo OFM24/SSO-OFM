@@ -80,7 +80,7 @@ public class SsoFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             ["NombreUsuario"] = nombre, ["Email"] = nombre + "@example.com", ["Empresa"] = "Acme", ["Password"] = Password
         });
-        Assert.Contains("Cuenta creada", await respuesta.TextoAsync());
+        Assert.Contains("Solicitud recibida", await respuesta.TextoAsync());
         if (!verificado) return nombre;
         await AsignarAsync(nombre, "Acme");
         await ModificarAsync(nombre, s => s.SetProperty(u => u.Verificado, true));

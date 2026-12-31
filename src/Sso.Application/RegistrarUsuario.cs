@@ -6,9 +6,12 @@ using Sso.Domain.Puertos;
 
 namespace Sso.Application;
 
-public class RegistrarUsuario(IUsuarioRepository usuarios, IObjetoRepository objetos, IEmpresaRepository empresas, IHasherPassword passwords, PoliticaPassword politica, Auditoria auditoria, TimeProvider reloj, ILogger<RegistrarUsuario> log)
+public class RegistrarUsuario(IUsuarioRepository usuarios, IObjetoRepository objetos, IEmpresaRepository empresas, IHasherPassword passwords, PoliticaPassword politica, Auditoria auditoria, ICorreo correo, TimeProvider reloj, ILogger<RegistrarUsuario> log)
 {
-    /// <summary>Devuelve un mensaje de error, o null si el usuario se creó, pendiente de verificar y de que le asignen empresa.</summary>
+    /// <summary>
+    /// Devuelve un mensaje de error, o null si se ha recibido: queda pendiente de verificar y de que le asignen empresa. Si el nombre o el email ya existen
+    /// contesta lo mismo y tarda lo mismo, para no decirle a cualquiera quién tiene cuenta: se avisa por correo a la dirección indicada.
+    /// </summary>
     /// <param name="empresa">La que dice el usuario. Solo orienta al administrador.</param>
     public Task<string?> EjecutarAsync(string nombreUsuario, string email, string password, string empresa, ContextoAcceso? contexto = null, CancellationToken ct = default) =>
         CrearAsync(nombreUsuario, email, password, empresa, administrador: false, contexto, ct);
@@ -31,10 +34,11 @@ public class RegistrarUsuario(IUsuarioRepository usuarios, IObjetoRepository obj
                 usuario.Verificar();
             }
             if (await politica.ValidarAsync(password, usuario, ct) is { } error) return error;
-            if (await usuarios.ExisteAsync(usuario.NombreUsuario, usuario.Email, ct)) throw new UsuarioDuplicadoException();
-            usuario.EstablecerPassword(passwords.Hash(password), reloj.Ahora(), politica.Vigencia);
+            usuario.EstablecerPassword(passwords.Hash(password), reloj.Ahora(), politica.Vigencia); // Antes de mirar si existe: es lo que tarda.
+            if (await usuarios.ExisteAsync(usuario.NombreUsuario, usuario.Email, ct)) return administrador ? new UsuarioDuplicadoException().Message : await AvisarDuplicadoAsync(usuario, contexto, ct);
             usuarios.Agregar(usuario);
-            await usuarios.GuardarAsync(ct); // También falla si otra petición registró los mismos datos a la vez.
+            try { await usuarios.GuardarAsync(ct); }
+            catch (UsuarioDuplicadoException) when (!administrador) { return await AvisarDuplicadoAsync(usuario, null, ct); } // Otra petición registró los mismos datos a la vez.
             await auditoria.RegistrarAsync(TipoEvento.Registro, usuario.Guid, contexto, ct: ct);
             log.LogInformation("Usuario {UsuarioGuid} registrado", usuario.Guid);
             return null;
@@ -43,6 +47,18 @@ public class RegistrarUsuario(IUsuarioRepository usuarios, IObjetoRepository obj
         {
             return ex.Message;
         }
+    }
+
+    /// <param name="contexto">Null si no se puede auditar, porque la inserción que ha fallado sigue pendiente.</param>
+    private async Task<string?> AvisarDuplicadoAsync(Usuario usuario, ContextoAcceso? contexto, CancellationToken ct)
+    {
+        if (contexto is not null) await auditoria.RegistrarAsync(TipoEvento.Registro, null, contexto, "Rechazado: el nombre o el email ya existen.", ct: ct);
+        correo.Encolar(new Mensaje(usuario.Email.Valor, "Tu solicitud de cuenta", """
+            Alguien ha pedido una cuenta con esta dirección, y no se ha creado porque el email o el nombre de usuario ya están en uso.
+
+            Si has sido tú y ya tenías cuenta, entra con ella. Si no, pídela otra vez con otro nombre de usuario. Si no has sido tú, no hagas nada.
+            """));
+        return null;
     }
 
     private async Task<Empresa> EmpresaAsync(string razonSocial, CancellationToken ct)

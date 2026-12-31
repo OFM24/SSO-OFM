@@ -4,7 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- .NET 9 está fuera de soporte: el aviso se conoce y se documenta en el README. -->
+    <!-- Se compila para .NET 9 porque el conector de MySQL no admite aún EF Core 10, pero se ejecuta sobre .NET 10, que es el que recibe parches. -->
+    <RollForward>LatestMajor</RollForward>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <!-- El repo usa SHA-256 y Source Link del SDK 9 no lo admite. -->
     <EnableSourceLink>false</EnableSourceLink>

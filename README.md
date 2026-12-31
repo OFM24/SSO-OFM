@@ -154,6 +154,9 @@ Para scripts e integraciones que no pueden repetir el login. El usuario los crea
 - **Verificación en dos pasos (TOTP):** opcional para usuarios y obligatoria para administradores (`Sso:MfaObligatorioAdmin`). Al activarla se entregan 10 códigos de recuperación.
 - **Passkeys:** permiten entrar sin contraseña ni código, con la huella, la cara o el PIN del dispositivo. Quedan ligadas al dominio del SSO: si cambia, hay que registrarlas de nuevo.
 - **Contraseñas:** Argon2id (32 MiB, 3 pasadas). Las guardadas con PBKDF2 se convierten cuando su dueño entra. Cada comprobación simultánea ocupa 32 MiB: tenlo en cuenta al ajustar `CredencialesSimultaneas`.
+- **Dos factores a petición:** una aplicación que envíe `acr_values=mfa` solo recibe el código si la sesión se abrió con dos factores; a quien no los tenga se le pide activarlos. El token de identidad lleva `auth_time`, `amr` (`pwd` o `mfa`) y `acr`, para que ella lo compruebe.
+- **Códigos de autorización:** duran un minuto y sirven una vez. Si llega uno ya usado, se anula lo emitido con él y se cierra la sesión.
+- **Registro:** contesta lo mismo exista o no la cuenta. Si el email o el nombre ya estaban en uso, se avisa por correo a la dirección indicada; sin `Sso:Smtp`, no se entera nadie.
 - **Sesiones:** cada acceso, por web o por `authorize-challenge`, es una sesión que el usuario puede cerrar. Al cerrarla, o al salir del SSO, dejan de valer también los tokens emitidos desde ella.
 - **Refresh tokens:** de un solo uso. Si llega uno ya usado, se cierra la sesión entera y se avisa al usuario. No hay margen: una aplicación que lo envíe dos veces, por un reintento o en paralelo, obliga a volver a entrar.
 - **Cierre en las aplicaciones:** las que tengan `LogoutUri` reciben un `logout_token` firmado al cerrarse la sesión ([Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html)), con hasta 6 intentos en unos 15 minutos. Requiere `Sso:Issuer`. En las demás, un JWT que se valide sin `introspect` sirve hasta que caduca (15 minutos como máximo).
@@ -177,7 +180,7 @@ Accesos, fallos, cambios de contraseña, MFA y passkeys, sesiones cerradas y acc
 | Peticiones con credenciales por IP y minuto | `PeticionesPorMinuto` (20) |
 | Fallos por minuto entre todas las IP; al superarlo, el límite anterior baja a la cuarta parte y se avisa | `UmbralAtaquePorMinuto` (200) |
 | Comprobaciones de contraseña simultáneas, para no agotar la CPU | `CredencialesSimultaneas` (0 = doble de núcleos) |
-| Bloqueo temporal de la cuenta | `MaximoIntentos` (5), `BloqueoMinutos` (15) |
+| Bloqueo temporal de la cuenta | `MaximoIntentos` (5), `BloqueoMinutos` (15). Se dobla con cada bloqueo del mismo día, hasta ocho veces |
 
 Esto frena la fuerza bruta y el abuso de la aplicación. Un ataque que sature la red o las conexiones no se puede parar desde aquí: pon delante un servicio anti-DDoS o WAF (Cloudflare, Azure Front Door...) y permite el acceso al SSO solo desde él.
 
@@ -191,6 +194,7 @@ Los logs contienen IP e identificadores de usuario, que son datos personales: aj
 
 - **Redis:** define `ConnectionStrings__Redis` para compartir los límites. Si se cae, cada instancia limita por su cuenta.
 - **Certificados:** usa los mismos PFX en todas. El de cifrado protege también las claves de cookies y MFA guardadas en MySQL: si lo pierdes, los usuarios tendrán que entrar con códigos de recuperación.
+- **Rotar un certificado:** crea uno que caduque **después** que el actual, ponlo en `Sso:CertificadoFirma` o `Sso:CertificadoCifrado` y pasa el anterior a `Sso:CertificadosFirmaAnteriores:0:Pfx` o `Sso:CertificadosCifradoAnteriores:0:Pfx` (y su `Password`). El de firma se puede quitar a las 24 horas. El de cifrado, no: con él siguen cifradas las claves que protegen los secretos TOTP ya guardados.
 - **Arranque:** varias instancias pueden arrancar a la vez; un bloqueo en MySQL evita que inicialicen la base de datos en paralelo.
 
 ## Ajustes en AppConfig
@@ -205,7 +209,8 @@ En el panel de AppConfig, crea el proyecto `sso`, publica estos valores en el en
 | Clave | Tipo | Valor |
 | --- | --- | --- |
 | `ConnectionStrings:SsoConnection` | Secreto | `Server=mysql;Database=CORE;User ID=sso;Password=<contraseña>` |
-| `ConnectionStrings:Redis` | Texto | `redis:6379` |
+| `ConnectionStrings:SsoMigraciones` | Secreto | Opcional. Igual, con el usuario que puede cambiar el esquema |
+| `ConnectionStrings:Redis` | Secreto | `redis:6379,password=<contraseña>` |
 | `Sso:Issuer` | Texto | `https://sso.example.com/` |
 | `Sso:AplicarMigraciones` | Texto | `true` |
 | `Sso:Proxies` | JSON | `["172.16.0.0/12"]` |
@@ -237,7 +242,10 @@ El `Dockerfile` descarga ArtifacrSQL-OFM y AppConfig-OFM en el commit que tiene 
 - Añade a `Sso:IpsConfianza` los servidores propios que llamen a `introspect` o hagan el login de muchos usuarios: si no, comparten el límite de una sola IP.
 - No uses el nivel de log `Trace` para `OpenIddict`: escribe los tokens completos.
 - Detrás de un proxy, pon sus IP o redes en `Sso:Proxies`. Sin ello, todos los usuarios comparten la IP del proxy y su límite.
-- .NET 9 está fuera de soporte. Conviene migrar a .NET 10 antes de publicar.
+- **.NET:** se compila para .NET 9, porque el conector de MySQL no admite aún EF Core 10, pero la imagen lo ejecuta sobre .NET 10, que es el que recibe parches. Reconstrúyela al menos una vez al mes.
+- **MySQL:** la conexión exige TLS 1.2 o 1.3; sin él, el SSO no arranca. Para comprobar además quién contesta, monta el certificado de su autoridad e indica la ruta en `Sso:MySqlCa`.
+- **Dos usuarios de MySQL:** con `ConnectionStrings:SsoMigraciones` (el que cambia el esquema), al de `SsoConnection` le bastan `SELECT, INSERT, UPDATE, DELETE` sobre `CORE`: así no puede borrar tablas ni quitar los triggers de la auditoría.
+- **Redis:** solo guarda contadores, pero quien pueda escribir en él anula los límites. Ponle contraseña y no lo publiques: `redis:6379,password=<contraseña>`, y `ssl=true` si sale de la máquina.
 
 ## Pendiente
 

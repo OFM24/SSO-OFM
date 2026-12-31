@@ -9,7 +9,7 @@
     @foreach (var (e, nivel) in Model.Arbol)
     {
         <tr>
-            <td><div class="@(nivel > 0 ? "rama" : "")" style="padding-left:@(Math.Min(nivel, 12) * 2)rem"><a asp-page="Empresa" asp-route-guid="@e.Guid">@e.RazonSocial</a></div></td>
+            <td><div class="@(nivel > 0 ? $"rama nivel-{Math.Min(nivel, 12)}" : "")"><a asp-page="Empresa" asp-route-guid="@e.Guid">@e.RazonSocial</a></div></td>
             <td>@e.IdentificadorFiscal</td>
             <td><span class="estado @(e.Objeto.Enabled ? "" : "no")">@(e.Objeto.Enabled ? "Habilitada" : "Deshabilitada")</span></td>
         </tr>

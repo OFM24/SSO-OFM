@@ -33,7 +33,7 @@ public static class ConnectEndpoints
         }).DisableAntiforgery();
     }
 
-    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, Consentimientos consentimientos, EmisorTokens emisor)
+    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, Consentimientos consentimientos, EmisorTokens emisor, Auditoria auditoria)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
@@ -46,8 +46,22 @@ public static class ConnectEndpoints
             return Results.Challenge(new AuthenticationProperties { RedirectUri = Repetir(http, PromptValues.Login) }, [Sesion.Esquema]);
         }
 
+        // La aplicación exige dos factores y esta sesión se abrió con uno.
+        if (peticion.GetAcrValues().Contains(EmisorTokens.NivelMfa) && !valida.Sesion.Mfa)
+        {
+            if (peticion.HasPromptValue(PromptValues.None)) return Rechazar("unmet_authentication_requirements", "A second factor is required.");
+            return valida.Usuario.MfaActivo
+                ? Results.Challenge(new AuthenticationProperties { RedirectUri = Repetir(http, PromptValues.Login) }, [Sesion.Esquema])
+                : Results.Redirect("/Cuenta/ActivarMfa" + QueryString.Create("ReturnUrl", Repetir(http, PromptValues.Login)));
+        }
+
         var aplicacion = (await aplicaciones.ObtenerAsync(peticion.ClientId!, http.RequestAborted))!;
-        if (await acceso.EmpresaConAccesoAsync(valida.Usuario, aplicacion.ClientId, http.RequestAborted) is not { } empresa) return Rechazar(Errors.AccessDenied, SinAcceso);
+        var contexto = ContextoHttp.Aplicacion(http, aplicacion.ClientId);
+        if (await acceso.EmpresaConAccesoAsync(valida.Usuario, aplicacion.ClientId, http.RequestAborted) is not { } empresa)
+        {
+            await auditoria.RegistrarAplicacionAsync(valida.Usuario.Guid, contexto, ResultadoAcceso.AplicacionNoAsignada, http.RequestAborted);
+            return Rechazar(Errors.AccessDenied, SinAcceso);
+        }
         string? autorizacion = null;
         if (aplicacion.Consentimiento)
         {
@@ -58,6 +72,7 @@ public static class ConnectEndpoints
                     ? Rechazar(Errors.ConsentRequired, "Se requiere el consentimiento del usuario.")
                     : Results.Redirect("/Cuenta/Consentimiento" + QueryString.Create("returnUrl", Repetir(http, PromptValues.Consent)));
         }
+        await auditoria.RegistrarAplicacionAsync(valida.Usuario.Guid, contexto, ResultadoAcceso.Permitido, http.RequestAborted);
         return Results.SignIn(await emisor.CrearAsync(valida, empresa, aplicacion.ClientId, peticion.GetScopes(), autorizacion, http.RequestAborted), authenticationScheme: Servidor);
     }
 

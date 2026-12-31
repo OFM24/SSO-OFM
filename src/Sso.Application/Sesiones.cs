@@ -57,13 +57,13 @@ public class Sesiones(IUsuarioRepository usuarios, ISeguridadRepository segurida
     }
 
     /// <summary>
-    /// Alguien ha presentado un refresh token ya consumido: o lo tiene un ladrón, o lo tiene el usuario y el ladrón se adelantó.
+    /// Alguien ha presentado un refresh token o un código ya consumido: o lo tiene un ladrón, o lo tiene el usuario y el ladrón se adelantó.
     /// No se puede saber cuál de los dos es, así que se cierra la sesión entera.
     /// </summary>
     public async Task CerrarPorReutilizacionAsync(string? usuario, string? sesion, ContextoAcceso contexto, CancellationToken ct = default)
     {
         if (!Guid.TryParse(usuario, out var id) || !Guid.TryParse(sesion, out var idSesion) || !await seguridad.CerrarSesionAsync(idSesion, id, ct)) return;
-        const string Detalle = "Se ha usado dos veces la misma credencial de renovación, señal de un posible robo. Se ha cerrado la sesión en todas las aplicaciones.";
+        const string Detalle = "Se ha usado dos veces la misma credencial de un solo uso, señal de un posible robo. Se ha cerrado la sesión en todas las aplicaciones.";
         await auditoria.RegistrarAsync(TipoEvento.RefreshTokenReutilizado, id, contexto, $"Aplicación {contexto.Cliente}. Sesión {idSesion}.", ct: ct);
         await alertas.CrearAsync(TipoAlerta.RefreshTokenReutilizado, await usuarios.ObtenerAsync(id, ct), contexto.Ip, Detalle, ct);
     }
