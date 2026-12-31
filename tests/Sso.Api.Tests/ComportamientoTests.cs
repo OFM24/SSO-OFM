@@ -18,7 +18,7 @@ public class ComportamientoTests(SsoFactory sso) : IClassFixture<SsoFactory>
     /// <summary>Como el de verdad, pero la conexión se corta al revocar.</summary>
     private sealed class TokensQueFallan(SsoDbContext db) : TokenRepository(db), ITokenRepository
     {
-        Task<int> ITokenRepository.RevocarTodosAsync(Guid usuario, CancellationToken ct) => throw new IOException("Se ha cortado.");
+        Task<int> ITokenRepository.RevocarTodosAsync(Guid usuario, DateTime ahoraUtc, CancellationToken ct) => throw new IOException("Se ha cortado.");
     }
 
     private async Task<(Guid Usuario, Actor Admin)> CuentasAsync() => ((await sso.LeerAsync(await sso.RegistrarAsync())).Guid, new((await sso.LeerAsync("admin")).Guid, Casa));

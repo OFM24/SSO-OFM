@@ -3,6 +3,7 @@
 @using Sso.Domain
 @model UsuarioModel
 @inject IAuthorizationService Autorizacion
+@inject TimeProvider Reloj
 @{
     var (ficha, u) = (Model.Ficha, Model.Ficha.Usuario);
     ViewData["Title"] = $"Usuario {u.NombreUsuario.Valor}";
@@ -81,7 +82,7 @@
         <ul class="lista">
             @foreach (var a in ficha.Accesos)
             {
-                <li><span>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(DateTime.UtcNow) ? "" : " (caducado)").</span>
+                <li><span>@a.Rol.Nombre en @a.Objeto.Nombre y sus filiales@(a.Hasta is { } fin ? $", hasta el {fin.AddDays(-1):yyyy-MM-dd} incluido" : "")@(a.EstaVigente(Reloj.GetUtcNow().UtcDateTime) ? "" : " (caducado)").</span>
                     @if (ficha.PuedeGestionar) { <form method="post" asp-page-handler="Retirar"><input type="hidden" name="acceso" value="@a.Guid" /><button class="peligro" data-confirmar="¿Retirar el acceso a @a.Objeto.Nombre?">Retirar</button></form> }
                 </li>
             }

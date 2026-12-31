@@ -43,7 +43,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public Task<Usuario?> ObtenerAsync(Guid guid, CancellationToken ct = default) => Task.FromResult(Usuarios.Append(Admin).SingleOrDefault(u => u.Guid == guid));
     public Task<Usuario?> BuscarPorLoginAsync(string identificador, CancellationToken ct = default) =>
         Task.FromResult(Usuarios.SingleOrDefault(u => u.NombreUsuario.Valor == identificador || u.Email.Valor == identificador));
-    public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task<Usuario?> BuscarPorApiSecretAsync(string apiSecret, DateTime ahoraUtc, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<bool> ExisteAsync(NombreUsuario nombreUsuario, Email email, CancellationToken ct = default) =>
         Task.FromResult(Usuarios.Any(u => u.NombreUsuario == nombreUsuario || u.Email == email));
     public Task<bool> HayAdministradorAsync(CancellationToken ct = default) => Task.FromResult(Usuarios.Any(u => u.Rol.Codigo == CodigoRol.Admin));
@@ -54,7 +54,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         return Task.FromResult((Fallos[guid] = Fallos.GetValueOrDefault(guid) + 1) == maximo);
     }
     public void Agregar(Usuario usuario) => Usuarios.Add(usuario);
-    public void AgregarHistorico(Usuario usuario) => _historico.Add(usuario.PasswordHash);
+    public void AgregarHistorico(Usuario usuario, DateTime ahoraUtc) => _historico.Add(usuario.PasswordHash);
     public Task<IReadOnlyList<Usuario>> ListarAsync(string? texto, int cantidad, IReadOnlyCollection<Guid>? ramas = null, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<Usuario>>([.. Usuarios.Where(u => ramas is null || ramas.Any(u.Objeto.EstaEn))]);
     public Task<IReadOnlyList<Rol>> RolesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Rol>>(Catalogo.Roles);
@@ -87,7 +87,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public void Agregar(Passkey passkey) => Passkeys.Add(passkey);
     public Task<Passkey?> BuscarAsync(byte[] credencialId, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<IReadOnlyList<Passkey>> DeUsuarioAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Passkey>>(Passkeys);
-    public Task<bool> RegistrarUsoAsync(Guid passkey, long contador, CancellationToken ct = default) => Task.FromResult(contador > 0);
+    public Task<bool> RegistrarUsoAsync(Guid passkey, long contador, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult(contador > 0);
     public Task<bool> BorrarAsync(Guid passkey, Guid usuario, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<int> BorrarTodasAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult(Passkeys.RemoveAll(p => p.UsuarioGuid == usuario));
     public Task GuardarAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -96,11 +96,11 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
     public void Agregar(Alerta alerta) => Alertas.Add(alerta);
     public Task<SesionUsuario?> ObtenerSesionAsync(Guid sesion, Guid usuario, CancellationToken ct = default) =>
         Task.FromResult(Sesiones.SingleOrDefault(s => s.Guid == sesion && s.UsuarioGuid == usuario));
-    public Task<IReadOnlyList<SesionUsuario>> SesionesActivasAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SesionUsuario>>(Sesiones);
-    public Task RegistrarUsoAsync(Guid sesion, DateTime expiraUtc, CancellationToken ct = default) => Task.CompletedTask;
+    public Task<IReadOnlyList<SesionUsuario>> SesionesActivasAsync(Guid usuario, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SesionUsuario>>([.. Sesiones.Where(s => s.Expira > ahoraUtc)]);
+    public Task RegistrarUsoAsync(Guid sesion, DateTime ahoraUtc, DateTime expiraUtc, CancellationToken ct = default) => Task.CompletedTask;
     public Task MarcarMfaAsync(Guid sesion, CancellationToken ct = default) => Task.CompletedTask;
-    public Task<bool> CerrarSesionAsync(Guid sesion, Guid usuario, CancellationToken ct = default) => Task.FromResult(Sesiones.RemoveAll(s => s.Guid == sesion && s.UsuarioGuid == usuario) == 1);
-    public Task<int> CerrarSesionesAsync(Guid usuario, Guid? excepto = null, CancellationToken ct = default) => Task.FromResult(Sesiones.RemoveAll(s => s.UsuarioGuid == usuario && s.Guid != excepto));
+    public Task<bool> CerrarSesionAsync(Guid sesion, Guid usuario, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult(Sesiones.RemoveAll(s => s.Guid == sesion && s.UsuarioGuid == usuario) == 1);
+    public Task<int> CerrarSesionesAsync(Guid usuario, DateTime ahoraUtc, Guid? excepto = null, CancellationToken ct = default) => Task.FromResult(Sesiones.RemoveAll(s => s.UsuarioGuid == usuario && s.Guid != excepto));
     public Task<(bool HayAnteriores, bool Conocido)> ComprobarOrigenAsync(Guid usuario, Guid? dispositivo, string? red, CancellationToken ct = default) =>
         Task.FromResult((Sesiones.Count > 0, Sesiones.Any(s => s.Red == red)));
     public Task<IReadOnlyList<Alerta>> UltimasAlertasAsync(Guid usuario, int cantidad, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Alerta>>(Alertas);
@@ -110,7 +110,7 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
         _paso = paso;
         return Task.FromResult(true);
     }
-    public Task<bool> ConsumirCodigoRecuperacionAsync(Guid usuario, string hash, CancellationToken ct = default) => Task.FromResult(Codigos.Remove(hash));
+    public Task<bool> ConsumirCodigoRecuperacionAsync(Guid usuario, string hash, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult(Codigos.Remove(hash));
     public Task ReemplazarCodigosAsync(Guid usuario, IEnumerable<string> hashes, CancellationToken ct = default)
     {
         Codigos = [.. hashes];
@@ -121,10 +121,10 @@ public class Falsos : IUsuarioRepository, ISeguridadRepository, IHasherPassword,
 
     public void Agregar(TokenLargaDuracion token) => Tokens.Add(token);
     public Task<TokenLargaDuracion?> BuscarPorHashAsync(string hash, CancellationToken ct = default) => Task.FromResult(Tokens.SingleOrDefault(t => t.Hash == hash));
-    public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TokenLargaDuracion>>([.. Tokens]);
-    public Task RegistrarUsoAsync(Guid token, CancellationToken ct = default) => Task.CompletedTask;
-    public Task<bool> RevocarAsync(Guid token, Guid usuario, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.Guid == token) == 1);
-    public Task<int> RevocarTodosAsync(Guid usuario, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.UsuarioGuid == usuario));
+    public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TokenLargaDuracion>>([.. Tokens.Where(t => t.UsuarioGuid == usuario && t.EstaVigente(ahoraUtc))]);
+    public Task RegistrarUsoAsync(Guid token, DateTime ahoraUtc, CancellationToken ct = default) => Task.CompletedTask;
+    public Task<bool> RevocarAsync(Guid token, Guid usuario, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.Guid == token) == 1);
+    public Task<int> RevocarTodosAsync(Guid usuario, DateTime ahoraUtc, CancellationToken ct = default) => Task.FromResult(Tokens.RemoveAll(t => t.UsuarioGuid == usuario));
     public Task<int> BorrarAnterioresAsync(DateTime limiteUtc, CancellationToken ct = default) => throw new NotSupportedException();
 
     public string Hash(string password) => PrefijoHash + password;

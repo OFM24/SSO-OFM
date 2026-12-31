@@ -60,7 +60,7 @@ public class IniciarSesion(VerificadorCredenciales credenciales, ISeguridadRepos
     {
         using var traza = Instrumentacion.Trazas.StartActivity("sso.login");
         var usuario = await usuarios.ObtenerAsync(passkey.UsuarioGuid, ct);
-        if (usuario is null || !await passkeys.RegistrarUsoAsync(passkey.Guid, contador, ct))
+        if (usuario is null || !await passkeys.RegistrarUsoAsync(passkey.Guid, contador, reloj.Ahora(), ct))
             return await RechazarAsync(ResultadoAcceso.CredencialesInvalidas, usuario, contexto, ct);
         var estado = usuario.ComprobarAcceso(reloj.Ahora());
         return estado == ResultadoAcceso.Permitido

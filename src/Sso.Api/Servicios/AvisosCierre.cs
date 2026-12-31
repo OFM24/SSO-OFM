@@ -45,7 +45,7 @@ public class AvisosCierre(IServiceScopeFactory ambitos, IHttpClientFactory http,
         var avisos = ambito.ServiceProvider.GetRequiredService<IAvisoCierreRepository>();
         var aplicaciones = ambito.ServiceProvider.GetRequiredService<IRegistroAplicaciones>();
         var envios = new List<(AvisoCierre Aviso, Task<bool> Entregado)>();
-        foreach (var aviso in await avisos.PendientesAsync(MaximoIntentos, 50, ct))
+        foreach (var aviso in await avisos.PendientesAsync(MaximoIntentos, 50, DateTime.UtcNow, ct))
         {
             // Reintentos a los 30 s, 1, 2, 4 y 8 minutos.
             if (!await avisos.ReservarAsync(aviso, DateTime.UtcNow + TimeSpan.FromSeconds(30) * Math.Pow(2, aviso.Intentos), ct)) continue;
@@ -53,7 +53,7 @@ public class AvisosCierre(IServiceScopeFactory ambitos, IHttpClientFactory http,
             envios.Add((aviso, destino is null ? Task.FromResult(true) : EnviarAsync(aviso, destino, ct)));
         }
         foreach (var (aviso, entregado) in envios)
-            if (await entregado) await avisos.CompletarAsync(aviso, ct);
+            if (await entregado) await avisos.CompletarAsync(aviso, DateTime.UtcNow, ct);
     }
 
     private async Task<bool> EnviarAsync(AvisoCierre aviso, string destino, CancellationToken ct)

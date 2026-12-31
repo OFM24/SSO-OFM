@@ -28,7 +28,7 @@ public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository 
 
     /// <summary>Por ejemplo, si se ha filtrado alguno.</summary>
     public Task<bool> RevocarTokensAsync(Guid guid, Actor actor, CancellationToken ct = default) =>
-        EjecutarAsync("revocar-tokens", guid, actor, _ => { }, u => tokens.RevocarTodosAsync(u.Guid, ct), ct);
+        EjecutarAsync("revocar-tokens", guid, actor, _ => { }, u => tokens.RevocarTodosAsync(u.Guid, reloj.Ahora(), ct), ct);
 
     /// <summary>Para quien pierde el móvil y los códigos de recuperación.</summary>
     public async Task<bool> RestablecerMfaAsync(Guid guid, Actor actor, CancellationToken ct = default)
@@ -131,8 +131,8 @@ public class AdministrarUsuarios(IUsuarioRepository usuarios, IObjetoRepository 
     /// <summary>No basta con comprobar el bloqueo: al desbloquear la cuenta volverían a valer.</summary>
     private async Task CerrarAccesosAsync(Guid usuario, CancellationToken ct)
     {
-        await seguridad.CerrarSesionesAsync(usuario, ct: ct);
-        await tokens.RevocarTodosAsync(usuario, ct);
+        await seguridad.CerrarSesionesAsync(usuario, reloj.Ahora(), ct: ct);
+        await tokens.RevocarTodosAsync(usuario, reloj.Ahora(), ct);
     }
 
     /// <summary>El cambio, sus efectos y la auditoría se guardan juntos: una cuenta no se queda bloqueada con los tokens sin revocar.</summary>

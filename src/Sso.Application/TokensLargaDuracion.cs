@@ -22,7 +22,7 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
         return [.. (await aplicaciones.ListarAsync(ct)).Where(a => a.Introspeccion && disponibles.Contains(a.ClientId))];
     }
 
-    public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => tokens.VigentesAsync(usuario, ct);
+    public Task<IReadOnlyList<TokenLargaDuracion>> VigentesAsync(Guid usuario, CancellationToken ct = default) => tokens.VigentesAsync(usuario, reloj.Ahora(), ct);
 
     /// <summary>Exige tener segundo factor y confirmar la identidad: equivale a entregar hasta 2 años de acceso.</summary>
     public async Task<(string? Error, string? Valor)> CrearAsync(Usuario usuario, string nombre, string api, int meses, string password, string? codigo,
@@ -30,7 +30,7 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
     {
         if (!usuario.MfaActivo) return ("Activa la verificación en dos pasos para poder crear tokens.", null);
         if ((await ApisAsync(usuario, ct)).All(a => a.ClientId != api)) return ("Elige una API de la lista.", null);
-        if ((await tokens.VigentesAsync(usuario.Guid, ct)).Count >= TokenLargaDuracion.MaximoPorUsuario)
+        if ((await tokens.VigentesAsync(usuario.Guid, reloj.Ahora(), ct)).Count >= TokenLargaDuracion.MaximoPorUsuario)
             return ($"No puedes tener más de {TokenLargaDuracion.MaximoPorUsuario} tokens. Revoca alguno que ya no uses.", null);
         TokenLargaDuracion token;
         string valor;
@@ -60,20 +60,20 @@ public class TokensLargaDuracion(ITokenRepository tokens, IUsuarioRepository usu
         var ahora = reloj.Ahora();
         if (!token.EstaVigente(ahora) || await usuarios.ObtenerAsync(token.UsuarioGuid, ct) is not { PuedeUsarTokens: true } usuario
             || await acceso.EmpresaConAccesoAsync(usuario, token.Api, ct) is not { } empresa) return null;
-        if (token.UltimoUso is null || ahora - token.UltimoUso > TimeSpan.FromMinutes(5)) await tokens.RegistrarUsoAsync(token.Guid, ct);
+        if (token.UltimoUso is null || ahora - token.UltimoUso > TimeSpan.FromMinutes(5)) await tokens.RegistrarUsoAsync(token.Guid, ahora, ct);
         return new TokenValido(usuario, token, empresa);
     }
 
     public async Task RevocarAsync(Guid token, Guid usuario, ContextoAcceso contexto, CancellationToken ct = default)
     {
-        if (!await tokens.RevocarAsync(token, usuario, ct)) return;
+        if (!await tokens.RevocarAsync(token, usuario, reloj.Ahora(), ct)) return;
         await auditoria.RegistrarAsync(TipoEvento.TokenRevocado, usuario, contexto, $"{token}.", ct: ct);
         log.LogInformation("Token {TokenGuid} revocado por {UsuarioGuid}", token, usuario);
     }
 
     public async Task RevocarTodosAsync(Guid usuario, ContextoAcceso contexto, CancellationToken ct = default)
     {
-        var revocados = await tokens.RevocarTodosAsync(usuario, ct);
+        var revocados = await tokens.RevocarTodosAsync(usuario, reloj.Ahora(), ct);
         await auditoria.RegistrarAsync(TipoEvento.TokenRevocado, usuario, contexto, $"Todos: {revocados}.", ct: ct);
         log.LogInformation("{Revocados} tokens revocados de {UsuarioGuid}", revocados, usuario);
     }

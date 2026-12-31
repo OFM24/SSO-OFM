@@ -33,7 +33,7 @@ public class LimpiezaTokens(IServiceScopeFactory ambitos, ILogger<LimpiezaTokens
 
     public static async Task<long> LimpiarAsync(IServiceProvider servicios, CancellationToken ct = default)
     {
-        var limite = DateTimeOffset.UtcNow - Retencion;
+        var limite = servicios.GetRequiredService<TimeProvider>().GetUtcNow() - Retencion;
         return await servicios.GetRequiredService<IOpenIddictTokenManager>().PruneAsync(limite, ct)
             + await servicios.GetRequiredService<IOpenIddictAuthorizationManager>().PruneAsync(limite, ct)
             + await servicios.GetRequiredService<Sesiones>().BorrarAntiguasAsync(ct)

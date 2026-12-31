@@ -33,12 +33,12 @@ public static class ConnectEndpoints
         }).DisableAntiforgery();
     }
 
-    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, Consentimientos consentimientos, EmisorTokens emisor, Auditoria auditoria)
+    private static async Task<IResult> AutorizarAsync(HttpContext http, Sesiones sesiones, IRegistroAplicaciones aplicaciones, AccesoAplicaciones acceso, Consentimientos consentimientos, EmisorTokens emisor, Auditoria auditoria, TimeProvider reloj)
     {
         var peticion = http.GetOpenIddictServerRequest()!;
         var sesion = await http.AuthenticateAsync(Sesion.Esquema);
         var valida = sesion.Succeeded ? await sesiones.ObtenerSesionAsync(sesion.Principal, http.RequestAborted) : null;
-        var caducada = peticion.MaxAge is { } maximo && valida is not null && DateTime.UtcNow - valida.Sesion.FechaCreado > TimeSpan.FromSeconds(maximo);
+        var caducada = peticion.MaxAge is { } maximo && valida is not null && reloj.GetUtcNow().UtcDateTime - valida.Sesion.FechaCreado > TimeSpan.FromSeconds(maximo);
 
         if (valida is null || caducada || peticion.HasPromptValue(PromptValues.Login))
         {

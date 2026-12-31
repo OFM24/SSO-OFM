@@ -50,7 +50,7 @@ public class SegundoFactor(ISeguridadRepository seguridad, ICifradorSecretos cif
         if (!usuario.MfaActivo || codigo is null || codigo.Length > 40) return false;
         codigo = Normalizar(codigo);
         return codigo.Length == 16
-            ? await seguridad.ConsumirCodigoRecuperacionAsync(usuario.Guid, Secretos.Hash(codigo), ct)
+            ? await seguridad.ConsumirCodigoRecuperacionAsync(usuario.Guid, Secretos.Hash(codigo), reloj.Ahora(), ct)
             : await ValidarTotpAsync(usuario, codigo, ct);
     }
 
