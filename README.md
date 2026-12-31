@@ -31,13 +31,13 @@ Hexagonal: las dependencias van siempre hacia el dominio.
 | `Artifact.Sso.MySql` (otro repositorio) | Adaptador de persistencia | `Sso.Domain` |
 | `Sso.Api` | Entrada web (endpoints, páginas, OpenIddict) y `Adaptadores` (Redis, SMTP, Have I Been Pwned, cifrado) | Todos |
 
-Unos tests fallan si el dominio o los casos de uso pasan a depender de la base de datos o de la web.
+Unos tests fallan si el dominio o los casos de uso pasan a depender de la base de datos o de la web, o si una página, un endpoint o un servicio de la web usa un repositorio sin pasar por un caso de uso.
 
 ## Endpoints
 
 | Ruta | Uso |
 | --- | --- |
-| `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword`, `/Cuenta/ApiSecret` | Páginas de usuario |
+| `/Cuenta/Login`, `/Cuenta/Registro`, `/Cuenta/CambiarPassword` | Páginas de usuario |
 | `/Cuenta/ActivarMfa`, `/Cuenta/Seguridad`, `/Cuenta/Sesiones` | Verificación en dos pasos, alertas y sesiones abiertas |
 | `/Cuenta/Tokens` | Crear y revocar tokens de larga duración |
 | `/Cuenta/Passkeys`, `/Cuenta/Aplicaciones` | Passkeys, y permisos dados a aplicaciones |
@@ -250,7 +250,7 @@ El `Dockerfile` descarga ArtifacrSQL-OFM y AppConfig-OFM en el commit que tiene 
 
 ## Pendiente
 
-Iniciar sesión con otro SSO (el modelo ya guarda sus identidades y tokens), emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta).
+Iniciar sesión con otro SSO (el modelo ya guarda sus identidades y tokens), emails de verificación y recuperación de contraseña, SAML y autenticación de peticiones con el API secret (hoy se genera en `/Cuenta/ApiSecret`, se guarda como hash y se puede buscar, pero ningún endpoint lo acepta: por eso el menú no enlaza esa página).
 
 ## Tests
 
