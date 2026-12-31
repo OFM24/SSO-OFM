@@ -1,7 +1,7 @@
 # Los otros dos repositorios que necesita, fijados a un commit: cámbialo aquí para actualizarlos.
 # Para usar copias locales: docker build --build-context artifacrsql=../ArtifacrSQL-OFM --build-context appconfig=../AppConfig-OFM .
 FROM scratch AS artifacrsql
-ADD https://github.com/OFM24/ArtifacrSQL-OFM.git#c48e382c589c9afa3368c5005e713536ad1647d3 /
+ADD https://github.com/OFM24/ArtifacrSQL-OFM.git#1ce7c6e9f29767175a3a7eadf16fad2926210d1f /
 
 FROM scratch AS appconfig
 ADD https://github.com/OFM24/AppConfig-OFM.git#7075f646c9b3c4c8a6cae4292af741520e4ca3c0 /
